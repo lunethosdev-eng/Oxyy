@@ -42,6 +42,9 @@ Future<void> showSourcePicker(
   String? searchQuery,
   VoidCallback? onNextEpisode,
   String? nextEpisodeLabel,
+  String? partyRoomId,
+  bool partyHost = false,
+  Future<void> Function(Duration watchedDuration)? onCompleted,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -56,6 +59,9 @@ Future<void> showSourcePicker(
       searchQuery: searchQuery,
       onNextEpisode: onNextEpisode,
       nextEpisodeLabel: nextEpisodeLabel,
+      partyRoomId: partyRoomId,
+      partyHost: partyHost,
+      onCompleted: onCompleted,
     ),
   );
 }
@@ -69,6 +75,9 @@ class _SourcePickerSheet extends StatefulWidget {
     this.searchQuery,
     this.onNextEpisode,
     this.nextEpisodeLabel,
+    this.partyRoomId,
+    this.partyHost = false,
+    this.onCompleted,
   });
 
   final String title;
@@ -78,6 +87,9 @@ class _SourcePickerSheet extends StatefulWidget {
   final String? searchQuery;
   final VoidCallback? onNextEpisode;
   final String? nextEpisodeLabel;
+  final String? partyRoomId;
+  final bool partyHost;
+  final Future<void> Function(Duration watchedDuration)? onCompleted;
 
   @override
   State<_SourcePickerSheet> createState() => _SourcePickerSheetState();
@@ -193,6 +205,9 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
             subtitles: episode.allSubtitles,
             onNextEpisode: widget.onNextEpisode,
             nextEpisodeLabel: widget.nextEpisodeLabel,
+            partyRoomId: widget.partyRoomId,
+            partyHost: widget.partyHost,
+            onCompleted: widget.onCompleted,
           ),
         ),
       ),
