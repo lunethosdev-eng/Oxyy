@@ -16,11 +16,7 @@ class Anime {
     this.genre = '',
     this.cover,
     this.url,
-    this.progress = 0,
     this.studio = '',
-    this.year = 2024,
-    this.episodes = 12,
-    this.minutesPerEpisode = 24,
     this.episodeLabel = '',
   });
 
@@ -28,11 +24,7 @@ class Anime {
   final String genre;
   final String? cover;
   final String? url;
-  final double progress;
   final String studio;
-  final int year;
-  final int episodes;
-  final int minutesPerEpisode;
   final String episodeLabel;
 
   /// Identificador estable para listas, historial y matches.
@@ -44,7 +36,6 @@ class Anime {
     String? genre,
     String? cover,
     String? url,
-    double? progress,
     String? episodeLabel,
   }) =>
       Anime(
@@ -52,11 +43,7 @@ class Anime {
         genre: genre ?? this.genre,
         cover: cover ?? this.cover,
         url: url ?? this.url,
-        progress: progress ?? this.progress,
         studio: studio,
-        year: year,
-        episodes: episodes,
-        minutesPerEpisode: minutesPerEpisode,
         episodeLabel: episodeLabel ?? this.episodeLabel,
       );
 }
@@ -105,51 +92,10 @@ class WatchEntry {
         genre: '${j['genre']}',
         studio: '${j['studio']}',
         minutes: (j['minutes'] as num?)?.toInt() ?? 0,
-        watchedAt: DateTime.tryParse('${j['watchedAt']}') ?? DateTime.now(),
+        watchedAt: DateTime.tryParse('${j['watchedAt']}') ??
+            DateTime.fromMillisecondsSinceEpoch(0),
         episode: (j['episode'] as num?)?.toInt() ?? 1,
       );
-}
-
-/// Perfil de un amigo/pareja con el que se calcula el "Match".
-class FriendProfile {
-  const FriendProfile({
-    required this.code,
-    required this.name,
-    required this.avatarIndex,
-    required this.pending,
-    required this.watched,
-  });
-
-  final String code;
-  final String name;
-  final int avatarIndex;
-
-  /// Títulos en su lista pendiente.
-  final List<String> pending;
-
-  /// Títulos ya vistos por él/ella.
-  final List<String> watched;
-}
-
-/// Resultado del cruce entre dos listas pendientes.
-class CatalogMatch {
-  const CatalogMatch({
-    required this.friend,
-    required this.shared,
-    required this.onlyMine,
-    required this.onlyTheirs,
-    required this.score,
-  });
-
-  final FriendProfile friend;
-  final List<String> shared;
-  final List<String> onlyMine;
-  final List<String> onlyTheirs;
-
-  /// 0..1 — proporción de solapamiento sobre la unión.
-  final double score;
-
-  int get percent => (score * 100).round();
 }
 
 /// Agregado de estadísticas de visualización.
@@ -169,7 +115,6 @@ class WatchStats {
   });
 
   final int totalMinutes;
-  final int episodes;
   final int uniqueTitles;
   final List<MapEntry<String, int>> byGenre;
   final List<MapEntry<String, int>> byStudio;
