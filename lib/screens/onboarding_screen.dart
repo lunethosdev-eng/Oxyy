@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../state/app_state.dart';
+import '../data/catalog.dart';
 import '../theme/motion.dart';
 import '../theme/oxyy_colors.dart';
 import '../widgets/liquid_button.dart';
@@ -279,6 +280,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
               action: TextInputAction.done,
               last: false),
           _field(_password, 'Contraseña (mínimo 8 caracteres)', CupertinoIcons.lock, action: TextInputAction.done, last: true, obscureText: true),
+          if (!_isLogin) ...[
+            const SizedBox(height: 10),
+            const Text('Personaliza tu perfil', style: TextStyle(color: OxyyColors.textPrimary, fontSize: 14, fontWeight: FontWeight.w700)),
+            const SizedBox(height: 5),
+            const Text('Pack Mairimashita! Iruma-kun · Puedes cambiarlo después.', style: TextStyle(color: OxyyColors.textSecondary, fontSize: 11)),
+            const SizedBox(height: 10),
+            SizedBox(height: 64, child: ListView(scrollDirection: Axis.horizontal, children: [
+              for (var i = 0; i < kAvatars.length; i++) GestureDetector(onTap: () => AppScope.of(context).setAvatar(i), child: Container(width: 58, height: 58, margin: const EdgeInsets.only(right: 10), decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: AppScope.of(context).avatarIndex == i ? OxyyColors.accent : OxyyColors.separator, width: 2)), child: ClipOval(child: Image.asset(kAvatars[i], fit: BoxFit.cover)))),
+            ])),
+            const SizedBox(height: 8),
+            SizedBox(height: 62, child: ListView(scrollDirection: Axis.horizontal, children: [
+              for (var i = 0; i < kBanners.length; i++) GestureDetector(onTap: () => AppScope.of(context).setBanner(i), child: Container(width: 112, height: 58, margin: const EdgeInsets.only(right: 9), decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), border: Border.all(color: AppScope.of(context).bannerIndex == i ? OxyyColors.accent : OxyyColors.separator, width: 2)), child: ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.asset(kBanners[i], fit: BoxFit.cover)))),
+            ])),
+          ],
           if (_error != null) ...[
             const SizedBox(height: 4),
             Row(
