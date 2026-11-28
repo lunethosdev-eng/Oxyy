@@ -60,7 +60,7 @@ class _SearchScreenState extends State<SearchScreen> {
       final items = await _catalogSearch.popular();
       if (mounted) setState(() { _popular = items; _popularLoading = false; });
     } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); _popularLoading = false; });
+      if (mounted) setState(() { _error = e.toString().replaceFirst('Exception: ', ''); _popularLoading = false; });
     }
   }
 
@@ -86,7 +86,7 @@ class _SearchScreenState extends State<SearchScreen> {
       if (!mounted || _query != genre) return;
       setState(() { _results = items; _loading = false; });
     } catch (e) {
-      if (mounted) setState(() { _error = e.toString(); _loading = false; });
+      if (mounted) setState(() { _error = e.toString().replaceFirst('Exception: ', ''); _loading = false; });
     }
   }
 
@@ -104,7 +104,7 @@ class _SearchScreenState extends State<SearchScreen> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _error = e.toString();
+        _error = e.toString().replaceFirst('Exception: ', '');
         _loading = false;
       });
     }
@@ -204,13 +204,7 @@ class _SearchScreenState extends State<SearchScreen> {
       return const Center(child: CupertinoActivityIndicator(radius: 14));
     }
     if (_error != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: oxText(_error!,
-              color: OxyyColors.textSecondary, align: TextAlign.center),
-        ),
-      );
+      return Center(child: Padding(padding: const EdgeInsets.all(24), child: Column(mainAxisSize: MainAxisSize.min, children: [oxText(_error!, color: OxyyColors.textSecondary, align: TextAlign.center), const SizedBox(height: 12), CupertinoButton(onPressed: _run, child: const Text('Reintentar'))])));
     }
     if (_results.isEmpty) {
       return Center(
