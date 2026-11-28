@@ -89,7 +89,8 @@ class AppState extends ChangeNotifier {
 
   void _startPresence() {
     if (_presenceChannel != null || currentUserId == null) return;
-    final channel = OxyyBackend.client.channel('oxyy:online')
+    late final RealtimeChannel channel;
+    channel = OxyyBackend.client.channel('oxyy:online')
       .onPresenceSync((_) {
         final ids = <String>{};
         for (final entries in channel.presenceState().values) {
