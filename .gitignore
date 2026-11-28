@@ -7,3 +7,6 @@ pubspec.lock
 *.iml
 .idea/
 local.properties
+
+# Clave privada de firma Android: nunca subir al repositorio.
+android/app/oxyy-release.jks
