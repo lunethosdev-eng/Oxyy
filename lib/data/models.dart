@@ -160,6 +160,7 @@ class WatchStats {
   });
 
   final int totalMinutes;
+  final int episodes;
   final int uniqueTitles;
   final List<MapEntry<String, int>> byGenre;
   final List<MapEntry<String, int>> byStudio;
