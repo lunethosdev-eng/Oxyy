@@ -21,6 +21,8 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
   final _user = TextEditingController();
   final _nick = TextEditingController();
   final _mail = TextEditingController();
+  final _password = TextEditingController();
+  bool _isLogin = false;
   int _page = 0;
   bool _saving = false;
   String? _error;
@@ -31,6 +33,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     _user.dispose();
     _nick.dispose();
     _mail.dispose();
+    _password.dispose();
     super.dispose();
   }
 
@@ -38,24 +41,35 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final u = _user.text.trim();
     final n = _nick.text.trim();
     final e = _mail.text.trim();
+    final password = _password.text;
     String? err;
-    if (u.length < 3) {
+    if (!_isLogin && u.length < 3) {
       err = 'El nombre de usuario debe tener al menos 3 caracteres.';
-    } else if (n.isEmpty) {
+    } else if (!_isLogin && n.isEmpty) {
       err = 'Elige un nickname.';
     } else if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(e)) {
       err = 'Introduce un correo electrónico válido.';
+    } else if (password.length < 8) {
+      err = 'La contraseña debe tener al menos 8 caracteres.';
     }
     if (err != null) {
       HapticFeedback.heavyImpact();
       setState(() => _error = err);
       return;
     }
-    setState(() {
-      _error = null;
-      _saving = true;
-    });
-    await AppScope.of(context).register(username: u, nickname: n, email: e);
+    setState(() { _error = null; _saving = true; });
+    try {
+      final state = AppScope.of(context);
+      if (_isLogin) {
+        await state.signIn(email: e, password: password);
+      } else {
+        await state.register(username: u, nickname: n, email: e, password: password);
+      }
+    } catch (e) {
+      if (mounted) setState(() => _error = e.toString().replaceFirst('Exception: ', ''));
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
   }
 
   Widget _wordmark() => Row(
@@ -74,6 +88,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     TextInputType? type,
     TextInputAction action = TextInputAction.next,
     bool last = false,
+    bool obscureText = false,
   }) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -83,6 +98,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         keyboardType: type,
         textInputAction: action,
         autocorrect: false,
+        obscureText: obscureText,
         keyboardAppearance: Brightness.dark,
         cursorColor: OxyyColors.accent,
         style: const TextStyle(color: OxyyColors.textPrimary, fontSize: 16),
@@ -228,18 +244,19 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const SizedBox(height: 34),
-          oxText('Crea tu perfil',
+          oxText(_isLogin ? 'Bienvenido de vuelta' : 'Crea tu perfil',
               size: 30, weight: FontWeight.w800, letterSpacing: -0.8),
           const SizedBox(height: 6),
-          oxText('Así te encuentran tus amigos para el Match y la Party.',
+          oxText(_isLogin ? 'Inicia sesión con tu cuenta compartida de Pokke.' : 'Usa tu cuenta de Supabase para Oxyy y Pokke.',
               size: 13.5, color: OxyyColors.textSecondary),
           const SizedBox(height: 26),
-          _field(_user, 'Nombre de usuario', CupertinoIcons.at),
-          _field(_nick, 'Nickname', CupertinoIcons.person),
+          if (!_isLogin) _field(_user, 'Nombre de usuario', CupertinoIcons.at),
+          if (!_isLogin) _field(_nick, 'Nickname', CupertinoIcons.person),
           _field(_mail, 'Correo electrónico', CupertinoIcons.mail,
               type: TextInputType.emailAddress,
               action: TextInputAction.done,
-              last: true),
+              last: false),
+          _field(_password, 'Contraseña (mínimo 8 caracteres)', CupertinoIcons.lock, action: TextInputAction.done, last: true, obscureText: true),
           if (_error != null) ...[
             const SizedBox(height: 4),
             Row(
@@ -262,13 +279,20 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: Center(
               child: _saving
                   ? const CupertinoActivityIndicator(color: Colors.white)
-                  : const Text('Empezar',
+                  : Text(_isLogin ? 'Iniciar sesión' : 'Crear cuenta',
                       style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
                           color: Colors.white)),
             ),
           ),
+          const SizedBox(height: 10),
+          Center(child: CupertinoButton(
+            padding: EdgeInsets.zero,
+            onPressed: () => setState(() { _isLogin = !_isLogin; _error = null; }),
+            child: Text(_isLogin ? '¿No tienes cuenta? Crear una' : 'Ya tengo una cuenta · Iniciar sesión',
+              style: const TextStyle(fontSize: 12.5, color: OxyyColors.accentSoft)),
+          )),
           const SizedBox(height: 14),
           Center(
             child: CupertinoButton(
