@@ -27,10 +27,10 @@ class AppState extends ChangeNotifier {
   int avatarIndex = 0;
 
   // Actividad.
-  int watched = 0;
   List<WatchEntry> history = [];
   List<String> watchlist = [];
-  List<String> friendCodes = [];
+
+  int get watched => history.length;
 
   WatchStats get stats => computeStats(history);
 
@@ -45,9 +45,30 @@ class AppState extends ChangeNotifier {
     email = _p!.getString('email') ?? '';
     bannerIndex = _p!.getInt('banner') ?? 0;
     avatarIndex = _p!.getInt('avatar') ?? 0;
-    watched = _p!.getInt('watched') ?? 0;
     watchlist = _p!.getStringList('watchlist') ?? [];
-    friendCodes = _p!.getStringList('friends') ?? [];
+
+    // Migración única: las versiones anteriores precargaban historial,
+    // progreso, pendientes y amigos generados localmente. Ninguno procedía
+    // de una reproducción o cuenta real, así que se eliminan al actualizar.
+    const cleanupKey = 'oxyy_phase2_demo_data_cleaned';
+    if (!(_p!.getBool(cleanupKey) ?? false)) {
+      await _p!.remove('history');
+      await _p!.remove('watched');
+      await _p!.remove('friends');
+      const seededTitles = <String>{
+        'sousou no frieren',
+        'jujutsu kaisen',
+        'solo leveling',
+        'kimetsu no yaiba',
+        'chainsaw man',
+        'dandadan',
+      };
+      watchlist = watchlist
+          .where((title) => !seededTitles.contains(title.toLowerCase()))
+          .toList(growable: true);
+      await _p!.setStringList('watchlist', watchlist);
+      await _p!.setBool(cleanupKey, true);
+    }
 
     final rawHistory = _p!.getString('history');
     if (rawHistory != null && rawHistory.isNotEmpty) {
@@ -59,17 +80,6 @@ class AppState extends ChangeNotifier {
         history = [];
       }
     }
-    if (history.isEmpty) {
-      // Primer arranque: historial de ejemplo para que las estadísticas tengan
-      // sustancia. Se puede vaciar desde Perfil → Ajustes.
-      history = seedHistory();
-      watched = history.length;
-      await _persistHistory();
-    }
-    if (watchlist.isEmpty) {
-      watchlist = kCatalog.take(6).map((a) => a.title).toList();
-    }
-
     loaded = true;
     notifyListeners();
   }
@@ -128,24 +138,28 @@ class AppState extends ChangeNotifier {
   String get displayName => nickname.isNotEmpty ? nickname : username;
 
   // ── Actividad ─────────────────────────────────────────────────────────────
-  Future<void> addWatched([Anime? anime]) async {
-    watched++;
-    if (anime != null) {
-      history = [
-        ...history,
-        WatchEntry(
-          animeId: anime.id,
-          title: anime.title,
-          genre: anime.genre.isEmpty ? 'General' : anime.genre,
-          studio: anime.studio.isEmpty ? 'Independiente' : anime.studio,
-          minutes: anime.minutesPerEpisode,
-          episode: anime.episodes,
-          watchedAt: DateTime.now(),
-        ),
-      ];
-    }
+  /// Registra un episodio únicamente cuando el reproductor confirme que
+  /// terminó. No se incrementan contadores sin una entrada verificable.
+  Future<void> recordWatchedEpisode({
+    required Anime anime,
+    required int episode,
+    required Duration watchedDuration,
+  }) async {
+    final minutes = watchedDuration.inMinutes;
+    if (episode < 1 || minutes < 1) return;
+    history = [
+      ...history,
+      WatchEntry(
+        animeId: anime.id,
+        title: anime.title,
+        genre: anime.genre.isEmpty ? 'General' : anime.genre,
+        studio: anime.studio.isEmpty ? 'Independiente' : anime.studio,
+        minutes: minutes,
+        episode: episode,
+        watchedAt: DateTime.now(),
+      ),
+    ];
     notifyListeners();
-    await _p?.setInt('watched', watched);
     await _persistHistory();
   }
 
@@ -158,9 +172,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> clearHistory() async {
     history = [];
-    watched = 0;
     notifyListeners();
-    await _p?.setInt('watched', 0);
     await _persistHistory();
   }
 
@@ -178,48 +190,6 @@ class AppState extends ChangeNotifier {
     await _p?.setStringList('watchlist', watchlist);
   }
 
-  // ── Amigos / Match ────────────────────────────────────────────────────────
-  List<FriendProfile> get friends =>
-      friendCodes.map(friendFromCode).toList(growable: false);
-
-  Future<void> addFriend(String code) async {
-    final c = code.trim().toUpperCase();
-    if (c.isEmpty || friendCodes.contains(c)) return;
-    friendCodes = [...friendCodes, c];
-    notifyListeners();
-    await _p?.setStringList('friends', friendCodes);
-  }
-
-  Future<void> removeFriend(String code) async {
-    friendCodes = friendCodes.where((e) => e != code).toList();
-    notifyListeners();
-    await _p?.setStringList('friends', friendCodes);
-  }
-
-  CatalogMatch matchWith(FriendProfile f) => computeMatch(f, watchlist);
-
-  /// Mejor match entre los amigos guardados (para la fila automática del home).
-  CatalogMatch? get bestMatch {
-    if (friendCodes.isEmpty) return null;
-    final all = friends.map((f) => computeMatch(f, watchlist)).toList()
-      ..sort((a, b) => b.score.compareTo(a.score));
-    return all.first;
-  }
-
-  /// Código propio para que otros se vinculen.
-  String get myCode {
-    final seed = '${username.isEmpty ? 'oxyy' : username}:$nickname';
-    var h = 17;
-    for (final c in seed.codeUnits) {
-      h = (h * 33 + c) & 0x7FFFFFFF;
-    }
-    const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-    final buf = StringBuffer();
-    for (var i = 0; i < 6; i++) {
-      buf.write(alphabet[(h >> (i * 5)) % alphabet.length]);
-    }
-    return buf.toString();
-  }
 
   Future<void> logout() async {
     for (final k in [
@@ -229,10 +199,8 @@ class AppState extends ChangeNotifier {
       'email',
       'banner',
       'avatar',
-      'watched',
       'history',
       'watchlist',
-      'friends',
     ]) {
       await _p?.remove(k);
     }
@@ -240,10 +208,8 @@ class AppState extends ChangeNotifier {
     username = nickname = email = '';
     bannerIndex = 0;
     avatarIndex = 0;
-    watched = 0;
     history = [];
     watchlist = [];
-    friendCodes = [];
     notifyListeners();
   }
 }
