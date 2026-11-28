@@ -11,7 +11,7 @@ import '../data/models.dart';
 import '../state/shell_state.dart';
 import '../theme/oxyy_colors.dart';
 import '../ui/downloads_screen.dart';
-import '../ui/scraper_flow.dart';
+import '../ui/source_picker.dart';
 import '../widgets/glass_nav_bar.dart';
 import 'home_screen.dart';
 import 'party_screen.dart';
@@ -48,8 +48,15 @@ class _MainShellState extends State<MainShell>
   }
 
   void _open(Anime anime) {
-    // El motor de extracción vive en scraper_flow.dart; aquí sólo se dispara.
-    runScraperFlow(context, anime);
+    // Home y Search comparten el mismo flujo: catálogo → ProviderRegistry →
+    // selector de fuentes → Xuper Player. No se copia la URL al portapapeles.
+    showSourcePicker(
+      context,
+      title: anime.title,
+      pageUrl: anime.url,
+      posterUrl: anime.cover,
+      episodeLabel: anime.episodeLabel.isEmpty ? null : anime.episodeLabel,
+    );
   }
 
   void _select(int i) {
