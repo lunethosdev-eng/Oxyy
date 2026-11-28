@@ -1,18 +1,20 @@
 // OXYY — Perfil: banner, avatar, insignias, ajustes de cristal y accesos a
 // Match y Estadísticas.
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show Colors, Divider;
+import 'package:flutter/material.dart' show Colors;
 
 import '../data/catalog.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
+import '../state/shell_state.dart';
 import '../theme/oxyy_colors.dart';
-import '../widgets/glass_toggle.dart';
 import '../widgets/liquid_button.dart';
-import '../widgets/liquid_glass.dart';
 import 'match_screen.dart';
 import 'stats_screen.dart';
 import 'friends_screen.dart';
+import 'settings_screen.dart';
+import '../ui/downloads_screen.dart';
+import 'party_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -23,7 +25,14 @@ class ProfileScreen extends StatelessWidget {
     final stats = computeStats(s.history);
     final unlocked = kBadges.where((b) => s.watched >= b.goal).length;
 
-    return CustomScrollView(
+    return NotificationListener<ScrollNotification>(
+      onNotification: (notification) {
+        if (notification.metrics.axis == Axis.vertical && notification is ScrollUpdateNotification) {
+          ShellScope.maybeOf(context)?.onScrollDelta(notification.scrollDelta ?? 0);
+        }
+        return false;
+      },
+      child: CustomScrollView(
       physics: const BouncingScrollPhysics(
           parent: AlwaysScrollableScrollPhysics()),
       slivers: [
@@ -42,9 +51,9 @@ class ProfileScreen extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      s.bannerUrl != null && s.bannerUrl!.isNotEmpty
+                      s.bannerUrl != null && s.bannerUrl!.startsWith('http')
                           ? Image.network(s.bannerUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset(s.bannerAsset, fit: BoxFit.cover))
-                          : Image.asset(s.bannerAsset, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: OxyyColors.surfaceHigh)),
+                          : Image.asset(s.bannerUrl != null && s.bannerUrl!.isNotEmpty ? s.bannerUrl! : s.bannerAsset, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: OxyyColors.surfaceHigh)),
                       const DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
@@ -65,13 +74,13 @@ class ProfileScreen extends StatelessWidget {
                     color: const Color(0x99000000),
                     padding:
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                    onPressed: s.bannerUrl == null || s.bannerUrl!.isEmpty ? s.cycleBanner : null,
+                    onPressed: () => _pickBanner(context, s),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         const Icon(CupertinoIcons.photo, size: 13, color: Colors.white),
                         const SizedBox(width: 6),
-                        Text(s.bannerUrl != null && s.bannerUrl!.isNotEmpty ? 'Pokke' : 'Banner', style: const TextStyle(fontSize: 12.5)),
+                        Text('Cambiar', style: const TextStyle(fontSize: 12.5)),
                       ],
                     ),
                   ),
@@ -80,7 +89,7 @@ class ProfileScreen extends StatelessWidget {
                   left: 20,
                   bottom: 0,
                   child: GestureDetector(
-                    onTap: s.avatarUrl == null || s.avatarUrl!.isEmpty ? () => _pickAvatar(context, s) : null,
+                    onTap: () => _pickAvatar(context, s),
                     child: Container(
                       width: 92,
                       height: 92,
@@ -96,10 +105,9 @@ class ProfileScreen extends StatelessWidget {
                         ],
                       ),
                       child: ClipOval(
-                        child: s.avatarUrl != null && s.avatarUrl!.isNotEmpty
-                            ? Image.network(s.avatarUrl!, fit: BoxFit.cover,
-                                errorBuilder: (_, __, ___) => Image.asset(s.avatarAsset, fit: BoxFit.cover))
-                            : Image.asset(s.avatarAsset, fit: BoxFit.cover),
+                        child: s.avatarUrl != null && s.avatarUrl!.startsWith('http')
+                            ? Image.network(s.avatarUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset(s.avatarAsset, fit: BoxFit.cover))
+                            : Image.asset(s.avatarUrl != null && s.avatarUrl!.isNotEmpty ? s.avatarUrl! : s.avatarAsset, fit: BoxFit.cover),
                       ),
                     ),
                   ),
@@ -116,17 +124,12 @@ class ProfileScreen extends StatelessWidget {
                       border:
                           Border.all(color: OxyyColors.accent.withOpacity(0.45)),
                     ),
-                    child: Row(
+                    child: const Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        const Icon(CupertinoIcons.camera_fill,
-                            size: 10, color: OxyyColors.accentSoft),
-                        const SizedBox(width: 4),
-                        Text(s.avatarUrl != null && s.avatarUrl!.isNotEmpty ? 'Pokke' : 'Cambiar',
-                            style: const TextStyle(
-                                fontSize: 9.5,
-                                fontWeight: FontWeight.w700,
-                                color: OxyyColors.accentSoft)),
+                        Icon(CupertinoIcons.camera_fill, size: 10, color: OxyyColors.accentSoft),
+                        SizedBox(width: 4),
+                        Text('Cambiar', style: TextStyle(fontSize: 9.5, fontWeight: FontWeight.w700, color: OxyyColors.accentSoft)),
                       ],
                     ),
                   ),
@@ -230,29 +233,26 @@ class ProfileScreen extends StatelessWidget {
               ),
               const SizedBox(height: 24),
 
-              // Ajustes
-              const _Label('Ajustes'),
-              const SizedBox(height: 8),
-              LiquidGlass(
-                borderRadius: BorderRadius.circular(20),
-                blur: 16,
-                opacity: 0.07,
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Column(
-                  children: [
-                    _toggleRow('Liquid Glass', 'Cristal con dispersión cromática',
-                        s.liquidEnabled, s.setLiquid),
-                    _divider(),
-                    _toggleRow('Efecto glass', 'Desenfoque de fondo real',
-                        s.glassEnabled, s.setGlass),
-                    _divider(),
-                    _toggleRow('Reducir movimiento',
-                        'Desactiva animaciones de resorte', s.reduceMotion,
-                        s.setReduceMotion),
-                  ],
-                ),
+              // Ajustes viven en una pantalla independiente.
+              LiquidButton(
+                expand: true,
+                color: OxyyColors.surfaceHigh,
+                onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const SettingsScreen())),
+                child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                  Icon(CupertinoIcons.gearshape, size: 17, color: OxyyColors.textPrimary),
+                  SizedBox(width: 9),
+                  Text('Ajustes', style: TextStyle(color: OxyyColors.textPrimary, fontWeight: FontWeight.w700)),
+                  Spacer(),
+                  Icon(CupertinoIcons.chevron_right, size: 14, color: OxyyColors.textSecondary),
+                ]),
               ),
-              const SizedBox(height: 20),
+              const SizedBox(height: 10),
+              Row(children: [
+                Expanded(child: _Shortcut(icon: CupertinoIcons.play_rectangle, label: 'Watch Party', colors: const [Color(0xFF25252A), Color(0xFF25252A)], onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const PartyScreen())))),
+                const SizedBox(width: 10),
+                Expanded(child: _Shortcut(icon: CupertinoIcons.arrow_down_to_line, label: 'Descargas', colors: const [Color(0xFF25252A), Color(0xFF25252A)], onTap: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const DownloadsScreen())))),
+              ]),
+              const SizedBox(height: 18),
 
               LiquidButton(
                 expand: true,
@@ -323,7 +323,7 @@ class ProfileScreen extends StatelessWidget {
           ),
         ),
       ],
-    );
+    ));
   }
 
   Future<void> _changePassword(BuildContext context, AppState s) async {
@@ -340,6 +340,26 @@ class ProfileScreen extends StatelessWidget {
       ],
     ));
     controller.dispose();
+  }
+
+
+  Future<void> _pickBanner(BuildContext context, AppState s) {
+    return showCupertinoModalPopup<void>(
+      context: context,
+      builder: (ctx) => CupertinoPopupSurface(child: SafeArea(top: false, child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 24),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          const Text('Elige un banner', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: OxyyColors.textPrimary)),
+          const SizedBox(height: 14),
+          for (final pack in kAssetPacks) ...[
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(pack.anime, style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: OxyyColors.accentSoft))),
+            SizedBox(height: 92, child: ListView(scrollDirection: Axis.horizontal, children: [
+              for (final asset in pack.banners) GestureDetector(onTap: () { s.setBanner(kBanners.indexOf(asset)); Navigator.pop(ctx); }, child: Container(width: 150, height: 84, margin: const EdgeInsets.only(right: 10), decoration: BoxDecoration(borderRadius: BorderRadius.circular(12), border: Border.all(color: kBanners.indexOf(asset) == s.bannerIndex ? OxyyColors.accent : OxyyColors.separator)), child: ClipRRect(borderRadius: BorderRadius.circular(11), child: Image.asset(asset, fit: BoxFit.cover)))),
+            ])),
+          ],
+        ]),
+      ))),
+    );
   }
 
   Future<void> _pickAvatar(BuildContext context, AppState s) {
@@ -442,38 +462,6 @@ class ProfileScreen extends StatelessWidget {
             ],
           ),
         ),
-      );
-
-  Widget _toggleRow(String title, String sub, bool value,
-      Future<void> Function(bool) onChanged) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title,
-                    style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w600,
-                        color: OxyyColors.textPrimary)),
-                Text(sub,
-                    style: const TextStyle(
-                        fontSize: 10.5, color: OxyyColors.textSecondary)),
-              ],
-            ),
-          ),
-          GlassToggle(value: value, onChanged: (v) => onChanged(v)),
-        ],
-      ),
-    );
-  }
-
-  Widget _divider() => Divider(
-        height: 1,
-        color: Colors.white.withOpacity(0.06),
       );
 
   Widget _row(String label, String value, {bool last = false}) => Container(
