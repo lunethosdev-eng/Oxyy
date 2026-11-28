@@ -31,6 +31,9 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../engine/downloader.dart';
 import '../engine/models.dart';
 import '../engine/subtitles.dart';
+import '../engine/oxyy_backend.dart';
+import '../engine/party_service.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 // ---------------------------------------------------------------------------
 //  Argumentos de entrada
@@ -45,6 +48,9 @@ class PlayerArgs {
     this.subtitles = const <SubtitleTrack>[],
     this.onNextEpisode,
     this.nextEpisodeLabel,
+    this.partyRoomId,
+    this.partyHost = false,
+    this.onCompleted,
   });
 
   final String title;
@@ -54,6 +60,9 @@ class PlayerArgs {
   final List<SubtitleTrack> subtitles;
   final VoidCallback? onNextEpisode;
   final String? nextEpisodeLabel;
+  final String? partyRoomId;
+  final bool partyHost;
+  final Future<void> Function(Duration watchedDuration)? onCompleted;
 
   List<StreamVariant> get safeVariants =>
       variants.where((v) => v.url.isNotEmpty).toList(growable: false);
@@ -109,6 +118,11 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
 
   Timer? _hideTimer;
   bool _wasPlayingBeforeSeek = false;
+  RealtimeChannel? _partyChannel;
+  DateTime _lastPartyWrite = DateTime.fromMillisecondsSinceEpoch(0);
+  bool _applyingRemotePartyState = false;
+  bool _completionRecorded = false;
+  bool get _isPartyGuest => widget.args.partyRoomId != null && !widget.args.partyHost;
 
   @override
   void initState() {
@@ -127,6 +141,7 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
     WakelockPlus.enable();
 
     _bootstrap();
+    _subscribeParty();
     _scheduleHide();
   }
 
@@ -193,6 +208,13 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
         _video = controller;
         _initializing = false;
       });
+      if (widget.args.partyRoomId != null) {
+        if (widget.args.partyHost) {
+          await _publishPartyState();
+        } else {
+          try { await _applyPartyState(await PartyService.instance.loadRoom(widget.args.partyRoomId!)); } catch (_) {}
+        }
+      }
     } catch (e) {
       await controller.dispose();
       await previous?.dispose();
@@ -211,10 +233,48 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
     final doc = _subtitleDoc;
     if (doc != null && !doc.isEmpty) {
       final cue = doc.cueAt(v.value.position);
-      if (cue != _activeCue) {
-        setState(() => _activeCue = cue);
-      }
+      if (cue != _activeCue) setState(() => _activeCue = cue);
     }
+    final duration = v.value.duration;
+    if (!_completionRecorded && duration > Duration.zero && v.value.position.inMilliseconds >= (duration.inMilliseconds * .95)) {
+      _completionRecorded = true;
+      widget.args.onCompleted?.call(v.value.position);
+    }
+    if (widget.args.partyRoomId != null && widget.args.partyHost && !_applyingRemotePartyState && DateTime.now().difference(_lastPartyWrite).inSeconds >= 4) {
+      _publishPartyState();
+    }
+  }
+
+  void _subscribeParty() {
+    final roomId = widget.args.partyRoomId;
+    if (roomId == null) return;
+    _partyChannel = OxyyBackend.client.channel('oxyy:party-player:$roomId')
+      .onPostgresChanges(event: PostgresChangeEvent.update, schema: 'public', table: 'oxyy_party_rooms', filter: PostgresChangeFilter(type: PostgresChangeFilterType.eq, column: 'id', value: roomId), callback: (payload) {
+        if (!mounted || widget.args.partyHost) return;
+        final row = payload.newRecord;
+        _applyPartyState(row);
+      }).subscribe();
+  }
+
+  Future<void> _applyPartyState(Map<String, dynamic> row) async {
+    final video = _video;
+    if (video == null || !video.value.isInitialized) return;
+    _applyingRemotePartyState = true;
+    try {
+      final target = Duration(milliseconds: (row['position_ms'] as num?)?.toInt() ?? 0);
+      if ((video.value.position - target).inMilliseconds.abs() > 2500) await video.seekTo(target);
+      final playing = row['is_playing'] == true;
+      if (playing && !video.value.isPlaying) await video.play();
+      if (!playing && video.value.isPlaying) await video.pause();
+    } catch (_) {} finally { _applyingRemotePartyState = false; }
+  }
+
+  Future<void> _publishPartyState() async {
+    final roomId = widget.args.partyRoomId;
+    final video = _video;
+    if (roomId == null || !widget.args.partyHost || video == null || !video.value.isInitialized) return;
+    _lastPartyWrite = DateTime.now();
+    try { await PartyService.instance.updatePlayback(roomId: roomId, playing: video.value.isPlaying, positionMs: video.value.position.inMilliseconds, durationMs: video.value.duration.inMilliseconds); } catch (_) {}
   }
 
   Future<void> _autoSelectSubtitle() async {
@@ -273,6 +333,7 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
     _toastTimer?.cancel();
     _video?.removeListener(_onTick);
     _video?.dispose();
+    final party = _partyChannel; if (party != null) OxyyBackend.client.removeChannel(party);
     WakelockPlus.disable();
     ScreenBrightness().resetApplicationScreenBrightness().catchError((_) {});
     SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
@@ -323,6 +384,7 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
   }
 
   void _togglePlay() {
+    if (_isPartyGuest) { _toast('El anfitrión controla la reproducción'); return; }
     final v = _video;
     if (v == null) return;
     setState(() {
@@ -332,14 +394,17 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
         v.play();
       }
     });
+    Future<void>.delayed(const Duration(milliseconds: 120), _publishPartyState);
     _scheduleHide();
   }
 
   Future<void> _seekBy(Duration delta) async {
+    if (_isPartyGuest) { _toast('El anfitrión controla la reproducción'); return; }
     final v = _video;
     if (v == null) return;
     final target = _clampDuration(v.value.position + delta, v.value.duration);
     await v.seekTo(target);
+    await _publishPartyState();
     _scheduleHide();
   }
 
@@ -383,7 +448,7 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
   }
 
   void _onHorizontalStart(DragStartDetails d) {
-    if (_locked) return;
+    if (_locked || _isPartyGuest) return;
     final v = _video;
     if (v == null || !v.value.isInitialized) return;
     _gesture = _GestureMode.seek;
@@ -394,7 +459,7 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
   }
 
   void _onHorizontalUpdate(DragUpdateDetails d, Size size) {
-    if (_locked || _gesture != _GestureMode.seek) return;
+    if (_locked || _isPartyGuest || _gesture != _GestureMode.seek) return;
     final v = _video;
     if (v == null) return;
     _gestureAccum += d.delta.dx;
@@ -409,11 +474,12 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
   }
 
   Future<void> _onHorizontalEnd(DragEndDetails d) async {
-    if (_gesture != _GestureMode.seek) return;
+    if (_isPartyGuest || _gesture != _GestureMode.seek) return;
     _gesture = _GestureMode.none;
     final v = _video;
     if (v == null) return;
     await v.seekTo(_seekPreview);
+    await _publishPartyState();
     if (_wasPlayingBeforeSeek && !v.value.isPlaying) {
       await v.play();
     }
@@ -422,6 +488,7 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
 
   void _onDoubleTapDown(TapDownDetails d, Size size) {
     if (_locked) return;
+    if (_isPartyGuest) { _toast('El anfitrión controla la reproducción'); return; }
     final x = d.localPosition.dx;
     if (x < size.width * 0.35) {
       _seekBy(const Duration(seconds: -10));
@@ -902,12 +969,12 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
                         child: Slider(
                           value: valueMs,
                           max: maxMs,
-                          onChanged: (value) async {
+                          onChanged: _isPartyGuest ? null : (value) async {
                             if (v == null) return;
                             await v.seekTo(
                                 Duration(milliseconds: value.round()));
                           },
-                          onChangeEnd: (_) => _scheduleHide(),
+                          onChangeEnd: (_) { _publishPartyState(); _scheduleHide(); },
                         ),
                       ),
                     ),
