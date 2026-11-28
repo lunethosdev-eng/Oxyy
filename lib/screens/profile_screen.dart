@@ -41,10 +41,9 @@ class ProfileScreen extends StatelessWidget {
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
-                      Image.asset(s.bannerAsset,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => const ColoredBox(
-                              color: OxyyColors.surfaceHigh)),
+                      s.bannerUrl != null && s.bannerUrl!.isNotEmpty
+                          ? Image.network(s.bannerUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset(s.bannerAsset, fit: BoxFit.cover))
+                          : Image.asset(s.bannerAsset, fit: BoxFit.cover, errorBuilder: (_, __, ___) => const ColoredBox(color: OxyyColors.surfaceHigh)),
                       const DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
@@ -65,14 +64,13 @@ class ProfileScreen extends StatelessWidget {
                     color: const Color(0x99000000),
                     padding:
                         const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-                    onPressed: s.cycleBanner,
-                    child: const Row(
+                    onPressed: s.bannerUrl == null || s.bannerUrl!.isEmpty ? s.cycleBanner : null,
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(CupertinoIcons.photo,
-                            size: 13, color: Colors.white),
-                        SizedBox(width: 6),
-                        Text('Banner', style: TextStyle(fontSize: 12.5)),
+                        const Icon(CupertinoIcons.photo, size: 13, color: Colors.white),
+                        const SizedBox(width: 6),
+                        Text(s.bannerUrl != null && s.bannerUrl!.isNotEmpty ? 'Pokke' : 'Banner', style: const TextStyle(fontSize: 12.5)),
                       ],
                     ),
                   ),
@@ -81,7 +79,7 @@ class ProfileScreen extends StatelessWidget {
                   left: 20,
                   bottom: 0,
                   child: GestureDetector(
-                    onTap: () => _pickAvatar(context, s),
+                    onTap: s.avatarUrl == null || s.avatarUrl!.isEmpty ? () => _pickAvatar(context, s) : null,
                     child: Container(
                       width: 92,
                       height: 92,
@@ -97,7 +95,10 @@ class ProfileScreen extends StatelessWidget {
                         ],
                       ),
                       child: ClipOval(
-                        child: Image.asset(s.avatarAsset, fit: BoxFit.cover),
+                        child: s.avatarUrl != null && s.avatarUrl!.isNotEmpty
+                            ? Image.network(s.avatarUrl!, fit: BoxFit.cover,
+                                errorBuilder: (_, __, ___) => Image.asset(s.avatarAsset, fit: BoxFit.cover))
+                            : Image.asset(s.avatarAsset, fit: BoxFit.cover),
                       ),
                     ),
                   ),
@@ -120,7 +121,7 @@ class ProfileScreen extends StatelessWidget {
                         Icon(CupertinoIcons.camera_fill,
                             size: 10, color: OxyyColors.accentSoft),
                         SizedBox(width: 4),
-                        Text('Cambiar',
+                        Text(s.avatarUrl != null && s.avatarUrl!.isNotEmpty ? 'Pokke' : 'Cambiar',
                             style: TextStyle(
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w700,
@@ -141,9 +142,11 @@ class ProfileScreen extends StatelessWidget {
               oxText(s.username.isEmpty ? 'Invitado' : s.username,
                   size: 26, weight: FontWeight.w800, letterSpacing: -0.5),
               const SizedBox(height: 2),
-              oxText('@${s.nickname}',
+              oxText(s.nickname.isEmpty ? (s.registered ? 'Cuenta conectada' : 'Sin sesión') : s.nickname,
                   size: 14, color: OxyyColors.textSecondary),
               const SizedBox(height: 16),
+              if (s.syncing) const Padding(padding: EdgeInsets.only(bottom: 10), child: CupertinoActivityIndicator()),
+              if (s.backendError != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(s.backendError!, style: const TextStyle(color: OxyyColors.danger, fontSize: 11))),
 
               // Mini métricas
               Row(
@@ -287,7 +290,7 @@ class ProfileScreen extends StatelessWidget {
                   builder: (c) => CupertinoAlertDialog(
                     title: const Text('Cerrar sesión'),
                     content: const Text(
-                        'Se borrarán los datos locales de tu cuenta.'),
+                        'Se cerrará la sesión de Supabase en este dispositivo.'),
                     actions: [
                       CupertinoDialogAction(
                         onPressed: () => Navigator.pop(c),
