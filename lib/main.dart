@@ -11,6 +11,7 @@ import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'state/app_state.dart';
 import 'engine/oxyy_backend.dart';
+import 'engine/downloader.dart';
 import 'theme/oxyy_colors.dart';
 
 Future<void> main() async {
@@ -26,6 +27,7 @@ Future<void> main() async {
   ));
 
   await OxyyBackend.initialize();
+  await DownloadManager.instance.init();
   final state = AppState();
   await state.load();
 
