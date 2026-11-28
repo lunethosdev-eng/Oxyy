@@ -36,6 +36,35 @@ jobs:
           grep -q 'android.permission.INTERNET' $M || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $M
           grep -q 'usesCleartextTraffic' $M || sed -i 's|<application|<application android:usesCleartextTraffic="true"|' $M
 
+      - name: Configurar deep links de autenticación Supabase
+        run: |
+          python3 - <<'PYCODE'
+          from pathlib import Path
+          import re
+          path = Path('android/app/src/main/AndroidManifest.xml')
+          text = path.read_text()
+          block = '''
+                  <intent-filter android:label="Oxyy Supabase Auth">
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="io.supabase.oxyy" android:host="login-callback" />
+                  </intent-filter>
+                  <intent-filter android:label="Oxyy Password Recovery">
+                      <action android:name="android.intent.action.VIEW" />
+                      <category android:name="android.intent.category.DEFAULT" />
+                      <category android:name="android.intent.category.BROWSABLE" />
+                      <data android:scheme="io.supabase.oxyy" android:host="reset-callback" />
+                  </intent-filter>
+          '''
+          if 'Oxyy Supabase Auth' not in text:
+              match = re.search(r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>)', text)
+              if not match:
+                  raise SystemExit('No se encontró MainActivity en AndroidManifest.xml')
+              text = text[:match.end()] + block + text[match.end():]
+              path.write_text(text)
+          PYCODE
+
       - run: flutter pub get
 
       # Jikan proporciona el catálogo de metadatos. OXY_SOURCE_BASE (o el
