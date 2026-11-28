@@ -13,6 +13,7 @@ dependencies:
   shared_preferences: ^2.3.2
   http: ^1.2.2
   html: ^0.15.4
+  supabase_flutter: ^2.10.3
 
   # --- Motor de extracción / descargas ---
   pointycastle: ^4.0.0
