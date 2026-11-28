@@ -100,6 +100,11 @@ class DownloadsScreen extends StatelessWidget {
                       : '$completed completadas',
                   style: const TextStyle(color: _textSecondary, fontSize: 12.5),
                 ),
+                const SizedBox(height: 3),
+                const Text(
+                  'Almacenamiento interno · disponible sin conexión',
+                  style: TextStyle(color: _textSecondary, fontSize: 10.5),
+                ),
               ],
             ),
           ),
@@ -209,7 +214,8 @@ class _DownloadTile extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   '${task.variant.qualityLabel} · ${task.variant.audio.label} · '
-                  '${task.variant.providerName}',
+                  '${task.variant.providerName}'
+                  '${task.episodeNumber == null ? '' : ' · Episodio ${task.episodeNumber}'}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(color: _textSecondary, fontSize: 10.5),
@@ -394,14 +400,23 @@ class _DownloadTile extends StatelessWidget {
     );
   }
 
-  void _openLocal(BuildContext context) {
+  Future<void> _openLocal(BuildContext context) async {
     final path = task.filePath;
     if (path == null || path.isEmpty) return;
     final file = File(path);
+    if (!await file.exists() || await file.length() <= 0) {
+      if (context.mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          const SnackBar(content: Text('El archivo descargado no está disponible.')),
+        );
+      }
+      return;
+    }
+    if (!context.mounted) return;
     final variant = StreamVariant(
       id: 'local_${task.id}',
       url: file.uri.toString(),
-      protocol: StreamProtocol.mp4,
+      protocol: StreamProtocol.fromUrl(path),
       providerId: 'local',
       providerName: 'Archivo local',
       qualityLabel: task.variant.qualityLabel,
@@ -409,7 +424,7 @@ class _DownloadTile extends StatelessWidget {
       width: task.variant.width,
       audio: task.variant.audio,
       audioTrackName: task.variant.audioTrackName,
-      subtitles: task.variant.subtitles,
+      subtitles: const <SubtitleTrack>[],
       container: path.split('.').last,
     );
     final app = AppScope.of(context);
@@ -424,7 +439,7 @@ class _DownloadTile extends StatelessWidget {
             subtitle: '${task.variant.qualityLabel} · ${task.variant.audio.label}',
             posterUrl: task.posterUrl,
             variants: <StreamVariant>[variant],
-            subtitles: task.variant.subtitles,
+            subtitles: const <SubtitleTrack>[],
             startAt: task.animeId != null && task.episodeNumber != null ? app.resumePosition(task.animeId!, task.episodeNumber!) : null,
             initialWatched: task.animeId != null && task.episodeNumber != null ? app.watchedDuration(task.animeId!, task.episodeNumber!) : Duration.zero,
             onProgress: task.animeId != null && task.episodeNumber != null ? (sessionId, position, duration, watchedDelta, completed) => app.savePlayback(
