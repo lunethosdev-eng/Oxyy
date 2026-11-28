@@ -7,7 +7,6 @@ import 'dart:convert';
 import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 
-import '../data/catalog.dart';
 import '../data/models.dart';
 
 class CatalogSearchConfig {
@@ -39,18 +38,7 @@ class CatalogSearchService {
     final q = query.trim();
     if (q.isEmpty) return const <Anime>[];
 
-    // El catálogo local se conserva como modo de demostración de búsqueda;
-    // no se utiliza como fuente de reproducción. La reproducción real siempre
-    // se resuelve posteriormente mediante ProviderRegistry.
-    if (!CatalogSearchConfig.isConfigured) {
-      await Future<void>.delayed(const Duration(milliseconds: 250));
-      final low = q.toLowerCase();
-      final seen = <String>{};
-      return <Anime>[
-        for (final anime in <Anime>[...kTrending, ...kContinue])
-          if (anime.title.toLowerCase().contains(low) && seen.add(anime.id)) anime,
-      ];
-    }
+    if (!CatalogSearchConfig.isConfigured) return const <Anime>[];
 
     final base = Uri.parse(CatalogSearchConfig.baseUrl);
     final searchUri = Uri.parse(
