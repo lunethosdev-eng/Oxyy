@@ -1,4 +1,4 @@
-// OXYY — Estadísticas de visualización (estilo Wrapped, todo el año).
+// OXYY — Estadísticas calculadas exclusivamente desde el historial real.
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Colors;
 import 'package:flutter/services.dart';
@@ -34,7 +34,10 @@ class StatsScreen extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 40),
             sliver: SliverList(
               delegate: SliverChildListDelegate([
-                _WrappedCard(stats: s, name: app.displayName),
+                if (app.history.isEmpty)
+                  const _EmptyStatsCard()
+                else
+                  _WrappedCard(stats: s, name: app.displayName),
                 const SizedBox(height: 16),
                 Row(
                   children: [
@@ -79,6 +82,7 @@ class StatsScreen extends StatelessWidget {
                     ),
                   ],
                 ),
+                if (app.history.isNotEmpty) ...[
                 const SizedBox(height: 20),
                 _Section(
                   title: 'Últimos 7 días',
@@ -172,8 +176,55 @@ class StatsScreen extends StatelessWidget {
                             color: Colors.white)),
                   ),
                 ),
+                ],
               ]),
             ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyStatsCard extends StatelessWidget {
+  const _EmptyStatsCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(22),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(28),
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            OxyyColors.accent.withOpacity(0.20),
+            const Color(0xFF7A5CFF).withOpacity(0.16),
+          ],
+        ),
+        border: Border.all(color: Colors.white.withOpacity(0.12)),
+      ),
+      child: const Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('TU RESUMEN EN OXYY',
+              style: TextStyle(
+                  fontSize: 10.5, letterSpacing: 2,
+                  fontWeight: FontWeight.w800,
+                  color: OxyyColors.textSecondary)),
+          SizedBox(height: 10),
+          Text('Tu historia comienza aquí',
+              style: TextStyle(
+                  fontSize: 22, fontWeight: FontWeight.w900,
+                  color: OxyyColors.textPrimary)),
+          SizedBox(height: 6),
+          Text(
+            'Todavía no hay episodios completados. Cuando termines de ver contenido, tus estadísticas reales aparecerán aquí.',
+            style: TextStyle(
+                fontSize: 12.5, height: 1.45,
+                color: OxyyColors.textSecondary),
           ),
         ],
       ),
@@ -210,7 +261,7 @@ class _WrappedCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'TU AÑO EN OXYY',
+            'TU RESUMEN EN OXYY',
             style: TextStyle(
               fontSize: 10.5,
               letterSpacing: 2,
