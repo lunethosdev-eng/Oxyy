@@ -38,10 +38,14 @@ jobs:
 
       - run: flutter pub get
 
-      # CATALOG_BASE (secret opcional): URL base del catálogo a scrapear.
-      # Si está vacío, la app corre en modo demo.
+      # Jikan proporciona el catálogo de metadatos. OXY_SOURCE_BASE (o el
+      # secreto legado CATALOG_BASE) configura aparte la fuente HTML de vídeo.
       - name: Compilar APK
-        run: flutter build apk --release --dart-define=CATALOG_BASE=${{ secrets.CATALOG_BASE }}
+        run: |
+          flutter build apk --release \
+            --dart-define=OXY_SOURCE_BASE=${{ secrets.OXY_SOURCE_BASE || secrets.CATALOG_BASE }} \
+            --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL || 'https://llkatqhbganntyhppchl.supabase.co' }} \
+            --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_Afmf4tdJtcBErimeAN6abg_ZtbGKInb' }}
 
       - uses: actions/upload-artifact@v4
         with:
