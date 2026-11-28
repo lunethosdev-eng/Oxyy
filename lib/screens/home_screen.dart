@@ -1,18 +1,17 @@
-// OXYY — Inicio: hero con banner, fila "Match" automática, stats teaser,
-// tendencias y continuar viendo. El scroll alimenta el colapso de la nav.
+// OXYY — Inicio: hero, resumen real y acceso al catálogo.
+// No presenta tendencias ni progreso sin datos de una fuente real.
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Colors;
 
 import '../data/catalog.dart';
+import '../engine/catalog_search.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/shell_state.dart';
 import '../theme/oxyy_colors.dart';
-import '../widgets/anime_card.dart';
 import '../widgets/liquid_button.dart';
 import '../widgets/liquid_glass.dart';
 import '../widgets/oxyy_bits.dart';
-import 'match_screen.dart';
 import 'stats_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -54,7 +53,6 @@ class _HomeScreenState extends State<HomeScreen> {
     final app = AppScope.of(context);
     final shell = ShellScope.of(context);
     final stats = computeStats(app.history);
-    final match = app.bestMatch;
 
     return CustomScrollView(
       controller: _scroll,
@@ -68,23 +66,6 @@ class _HomeScreenState extends State<HomeScreen> {
             onAvatar: () => shell.select(4),
           ),
         ),
-
-        // ── Match automático ───────────────────────────────────────────
-        if (match != null)
-          SliverToBoxAdapter(
-            child: StaggeredEntrance(
-              index: 0,
-              enabled: !app.reduceMotion,
-              child: _MatchTeaser(
-                match: match,
-                onTap: () => Navigator.of(context).push(
-                  CupertinoPageRoute<void>(
-                    builder: (_) => const MatchScreen(),
-                  ),
-                ),
-              ),
-            ),
-          ),
 
         // ── Stats teaser ───────────────────────────────────────────────
         SliverToBoxAdapter(
@@ -100,48 +81,60 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
 
-        // ── Continuar viendo ───────────────────────────────────────────
-        if (kContinue.isNotEmpty) ...[
-          const SliverToBoxAdapter(
-            child: SectionHeader(title: 'Continuar viendo'),
-          ),
-          SliverToBoxAdapter(
-            child: SizedBox(
-              height: 232,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                physics: const BouncingScrollPhysics(),
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                itemCount: kContinue.length,
-                separatorBuilder: (_, __) => const SizedBox(width: 12),
-                itemBuilder: (context, i) => AnimeCard(
-                  anime: kContinue[i],
-                  width: 138,
-                  showProgress: true,
-                  onTap: () => widget.onOpenAnime(kContinue[i]),
-                ),
-              ),
-            ),
-          ),
-        ],
-
-        // ── Tendencias ─────────────────────────────────────────────────
-        const SliverToBoxAdapter(
-          child: SectionHeader(title: 'Tendencias', subtitle: 'Esta semana'),
-        ),
+        // No se muestran tendencias ni progresos precargados. La sección
+        // invita a consultar el catálogo configurado por el usuario.
         SliverToBoxAdapter(
-          child: SizedBox(
-            height: 232,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              itemCount: kTrending.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (context, i) => AnimeCard(
-                anime: kTrending[i],
-                width: 138,
-                onTap: () => widget.onOpenAnime(kTrending[i]),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
+            child: LiquidGlass(
+              borderRadius: BorderRadius.circular(22),
+              blur: 18,
+              opacity: 0.09,
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(CupertinoIcons.square_grid_2x2,
+                          size: 16, color: OxyyColors.accentSoft),
+                      SizedBox(width: 8),
+                      Text('Descubre anime',
+                          style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                              color: OxyyColors.textPrimary)),
+                    ],
+                  ),
+                  const SizedBox(height: 7),
+                  Text(
+                    CatalogSearchConfig.isConfigured
+                        ? 'Busca un título para consultar el catálogo conectado.'
+                        : 'Conecta un catálogo para mostrar títulos y tendencias reales. Mientras tanto, puedes configurar tus preferencias.',
+                    style: const TextStyle(
+                        fontSize: 12, height: 1.45,
+                        color: OxyyColors.textSecondary),
+                  ),
+                  const SizedBox(height: 12),
+                  LiquidButton(
+                    onPressed: () => ShellScope.of(context).select(1),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(CupertinoIcons.search,
+                            size: 13, color: Colors.white),
+                        SizedBox(width: 7),
+                        Text('Buscar anime',
+                            style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: Colors.white)),
+                      ],
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -188,7 +181,6 @@ class _Hero extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final featured = kTrending.first;
     return SizedBox(
       height: 430,
       child: Stack(
@@ -285,11 +277,11 @@ class _Hero extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          featured.title,
+                        const Text(
+                          'Tu próximo anime empieza aquí',
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 24,
                             height: 1.1,
                             fontWeight: FontWeight.w800,
@@ -298,9 +290,9 @@ class _Hero extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(height: 4),
-                        Text(
-                          '${featured.genre} · ${featured.year} · ${featured.episodes} eps',
-                          style: const TextStyle(
+                        const Text(
+                          'Explora el catálogo y encuentra algo para ver.',
+                          style: TextStyle(
                             fontSize: 11.5,
                             color: OxyyColors.textSecondary,
                           ),
@@ -309,42 +301,21 @@ class _Hero extends StatelessWidget {
                         Row(
                           children: [
                             LiquidButton(
-                              onPressed: () {},
+                              onPressed: () => ShellScope.of(context).select(1),
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 20, vertical: 11),
                               child: const Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(CupertinoIcons.play_fill,
+                                  Icon(CupertinoIcons.search,
                                       size: 13, color: Colors.white),
                                   SizedBox(width: 7),
-                                  Text('Ver ahora',
+                                  Text('Explorar catálogo',
                                       style: TextStyle(
                                           fontSize: 13.5,
                                           fontWeight: FontWeight.w700,
                                           color: Colors.white)),
                                 ],
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            GestureDetector(
-                              onTap: () => app.toggleWatchlist(featured.title),
-                              child: Container(
-                                width: 42,
-                                height: 42,
-                                decoration: BoxDecoration(
-                                  shape: BoxShape.circle,
-                                  color: Colors.white.withOpacity(0.10),
-                                  border: Border.all(
-                                      color: Colors.white.withOpacity(0.18)),
-                                ),
-                                child: Icon(
-                                  app.isPending(featured.title)
-                                      ? CupertinoIcons.checkmark
-                                      : CupertinoIcons.add,
-                                  size: 18,
-                                  color: OxyyColors.textPrimary,
-                                ),
                               ),
                             ),
                           ],
@@ -358,104 +329,6 @@ class _Hero extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _MatchTeaser extends StatelessWidget {
-  const _MatchTeaser({required this.match, required this.onTap});
-  final CatalogMatch match;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
-      child: GestureDetector(
-        onTap: onTap,
-        child: LiquidGlass(
-          borderRadius: BorderRadius.circular(24),
-          blur: 22,
-          opacity: 0.12,
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              StatRing(
-                value: match.score,
-                size: 62,
-                stroke: 7,
-                colors: OxyyColors.gradientCool,
-                center: Text(
-                  '${match.percent}%',
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w800,
-                    color: OxyyColors.textPrimary,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 14),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        const Icon(CupertinoIcons.person_2_fill,
-                            size: 13, color: OxyyColors.accentSoft),
-                        const SizedBox(width: 5),
-                        Text(
-                          'Match con ${match.friend.name}',
-                          style: const TextStyle(
-                            fontSize: 13.5,
-                            fontWeight: FontWeight.w700,
-                            color: OxyyColors.textPrimary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      match.shared.isEmpty
-                          ? 'Todavía no coinciden. Añade más a pendientes.'
-                          : '${match.shared.length} series que ambos quieren ver',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        color: OxyyColors.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 6,
-                      children: [
-                        for (final t in match.shared.take(2))
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 8, vertical: 3),
-                            decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.08),
-                              borderRadius: BorderRadius.circular(999),
-                            ),
-                            child: Text(
-                              t,
-                              style: const TextStyle(
-                                fontSize: 10,
-                                color: OxyyColors.textPrimary,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-              const Icon(CupertinoIcons.chevron_right,
-                  size: 15, color: OxyyColors.textSecondary),
-            ],
-          ),
-        ),
       ),
     );
   }
@@ -505,15 +378,23 @@ class _StatsTeaser extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 12),
-              Row(
-                children: [
-                  _stat('${stats.hoursLabel}h', 'vistas'),
-                  _divider(),
-                  _stat('${stats.episodes}', 'episodios'),
-                  _divider(),
-                  _stat('${stats.streak}', 'racha'),
-                ],
-              ),
+              if (stats.episodes == 0)
+                const Text(
+                  'Aún no hay actividad. Tus estadísticas aparecerán aquí después de ver episodios.',
+                  style: TextStyle(
+                      fontSize: 12, height: 1.4,
+                      color: OxyyColors.textSecondary),
+                )
+              else
+                Row(
+                  children: [
+                    _stat('${stats.hoursLabel}h', 'vistas'),
+                    _divider(),
+                    _stat('${stats.episodes}', 'episodios'),
+                    _divider(),
+                    _stat('${stats.streak}', 'racha'),
+                  ],
+                ),
             ],
           ),
         ),
