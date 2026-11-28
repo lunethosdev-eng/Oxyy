@@ -21,13 +21,30 @@ jobs:
           channel: stable
           cache: true
 
-      # El zip solo trae lib/ y pubspec; el andamiaje Android se genera aquí.
+      # Si Android no está incluido, generar el andamiaje Flutter; conservar el package ID.
       - name: Generar proyecto Android
         run: |
           if [ ! -d android ]; then
             flutter create . --platforms=android --project-name oxyy --org com.oxyy.app
           fi
           rm -rf test
+
+      - name: Preparar firma permanente del APK
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::Falta el secreto de GitHub: $name"
+              exit 1
+            fi
+          done
+          printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/oxyy-release.jks
+          python3 .github/scripts/configure_signing.py
 
       - name: Configurar manifiesto (nombre, INTERNET, HTTP)
         run: |
@@ -66,6 +83,9 @@ jobs:
           PYCODE
 
       - run: flutter pub get
+
+      - name: Generar icono de Oxyy
+        run: dart run flutter_launcher_icons
 
       # Jikan proporciona el catálogo de metadatos. OXY_SOURCE_BASE (o el
       # secreto legado CATALOG_BASE) configura aparte la fuente HTML de vídeo.
