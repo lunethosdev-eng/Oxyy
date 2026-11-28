@@ -3,6 +3,7 @@ import 'package:flutter/cupertino.dart';
 
 import '../data/models.dart';
 import '../engine/catalog_search.dart';
+import '../state/app_state.dart';
 import '../theme/oxyy_colors.dart';
 
 class AnimeDetailScreen extends StatefulWidget {
@@ -62,6 +63,7 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
   Widget build(BuildContext context) {
     final anime = _detail?.anime ?? widget.anime;
     final detail = _detail;
+    final app = AppScope.of(context);
     return CupertinoPageScaffold(
       backgroundColor: OxyyColors.bg,
       child: SafeArea(
@@ -90,6 +92,11 @@ class _AnimeDetailScreenState extends State<AnimeDetailScreen> {
               ])),
             ]),
           )),
+          SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(20, 18, 20, 0), child: Row(children: [
+            Expanded(child: CupertinoButton.filled(padding: const EdgeInsets.symmetric(vertical: 11), onPressed: app.registered ? () async { try { await app.toggleFavorite(anime); if (mounted) setState(() {}); } catch (e) { if (mounted) showCupertinoDialog<void>(context: context, builder: (_) => CupertinoAlertDialog(title: const Text('No se pudo guardar'), content: Text(e.toString()), actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: const Text('Aceptar'))])); } } : null, child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [Icon(app.favorites.contains(anime.id) ? CupertinoIcons.heart_fill : CupertinoIcons.heart, size: 16), const SizedBox(width: 7), Text(app.favorites.contains(anime.id) ? 'En favoritos' : 'Favorito')]))),
+            const SizedBox(width: 10),
+            Expanded(child: CupertinoButton(padding: const EdgeInsets.symmetric(vertical: 11), color: OxyyColors.surfaceHigh, onPressed: app.registered ? () async { try { await app.toggleWatchlist(anime.title, animeId: anime.id, posterUrl: anime.cover, animeUrl: anime.url); if (mounted) setState(() {}); } catch (e) { if (mounted) showCupertinoDialog<void>(context: context, builder: (_) => CupertinoAlertDialog(title: const Text('No se pudo guardar'), content: Text(e.toString()), actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: const Text('Aceptar'))])); } } : null, child: Text(app.isPending(anime.title) ? 'En mi lista' : 'Ver después', style: const TextStyle(color: OxyyColors.textPrimary)))),
+          ]))),
           SliverToBoxAdapter(child: Padding(padding: const EdgeInsets.fromLTRB(20, 22, 20, 0), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             _heading('Sinopsis'),
             const SizedBox(height: 8),
