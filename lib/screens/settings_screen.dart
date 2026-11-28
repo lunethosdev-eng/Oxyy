@@ -29,7 +29,10 @@ class SettingsScreen extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
               child: Column(children: [
                 _SettingRow(title: 'Liquid Glass', subtitle: 'Activa una sola capa de cristal translúcido', value: app.liquidEnabled, onChanged: app.setLiquid),
-                const Divider(height: 1, color: OxyyColors.separator),
+                const SizedBox(
+                  height: 1,
+                  child: ColoredBox(color: OxyyColors.separator),
+                ),
                 _SettingRow(title: 'Reducir movimiento', subtitle: 'Reduce los efectos de resorte y transición', value: app.reduceMotion, onChanged: app.setReduceMotion),
               ]),
             ),
