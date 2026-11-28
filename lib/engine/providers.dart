@@ -1272,8 +1272,13 @@ class ProviderRegistry {
   final EngineHttp http = EngineHttp();
   late final HostResolverRegistry resolvers = HostResolverRegistry();
 
+  // Los streams públicos de prueba son opt-in y nunca aparecen como fuentes
+  // normales de anime. Se habilitan solo en builds de desarrollo explícitos.
+  static const bool enableShowcase =
+      bool.fromEnvironment('OXY_ENABLE_SHOWCASE', defaultValue: false);
+
   final List<StreamProvider> providers = [
-    PublicShowcaseProvider(),
+    if (enableShowcase) PublicShowcaseProvider(),
     InternetArchiveProvider(),
     ConfigurableHtmlProvider(),
     DirectLinkProvider(),
