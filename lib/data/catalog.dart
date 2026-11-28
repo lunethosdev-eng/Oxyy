@@ -1,31 +1,13 @@
 // OXYY — Datos de catálogo local (modo demo) y assets.
 import 'package:flutter/cupertino.dart';
 
+import 'asset_packs.dart';
 import 'models.dart';
 
-/// Banners de perfil empaquetados como assets.
-const kBanners = [
-  'assets/banners/banner1.jpg',
-  'assets/banners/banner2.jpg',
-  'assets/banners/banner3.jpg',
-  'assets/banners/banner4.jpg',
-  'assets/banners/banner5.jpg',
-  'assets/banners/banner6.jpg',
-  'assets/banners/banner7.jpg',
-  'assets/banners/banner8.jpg',
-  'assets/banners/banner9.jpg',
-];
-
-/// Avatares empaquetados como assets.
-const kAvatars = [
-  'assets/avatars/avatar1.jpg',
-  'assets/avatars/avatar2.jpg',
-  'assets/avatars/avatar3.jpg',
-  'assets/avatars/avatar4.jpg',
-  'assets/avatars/avatar5.jpg',
-  'assets/avatars/avatar6.jpg',
-  'assets/avatars/avatar7.jpg',
-];
+// Los avatares y banners se derivan del registro de packs por anime
+// (`lib/data/asset_packs.dart`). Para agregar un anime nuevo basta con crear un
+// `AssetPack` ahí: ninguna pantalla necesita cambios.
+export 'asset_packs.dart' show kAvatars, kBanners, kAssetPacks, AssetPack;
 
 const kGenres = [
   'Shonen',

@@ -321,11 +321,35 @@ navegador:
   estado queda sincronizado; el transporte real (WebSocket/WebRTC) se conecta en
   los métodos `_createRoom` / `_joinRoom` sin cambiar la UI.
 
+### 5.4 Packs de assets: avatares y banners por anime
+
+Las 7 fotos de perfil y los 9 banners incluidos son el set de
+**Mairimashita! Iruma-kun**, y están pensados como el primer *pack*. El registro
+vive en `lib/data/asset_packs.dart`:
+
+```dart
+AssetPack(id: 'iruma', anime: 'Mairimashita! Iruma-kun',
+    avatars: ['assets/avatars/avatar1.jpg', ...],
+    banners: ['assets/banners/banner1.jpg', ...]);
+```
+
+`kAvatars` y `kBanners` se **aplanan** a partir de `kAssetPacks`, así que todas
+las pantallas (onboarding, perfil, hero de Home, avatar del nav, Match y Watch
+Party) siguen leyendo las mismas listas. Para agregar otro anime más adelante
+solo hay que copiar las imágenes y añadir un `AssetPack` al final de la lista;
+el selector de perfil agrupa los avatares por anime de forma automática y el
+crédito del pack se obtiene con `assetPackOf()` / `avatarPackLabel()`.
+
+Reglas de compatibilidad: los índices elegidos se guardan en
+`shared_preferences`, por lo que **los packs nuevos van al final** y nunca se
+borran rutas ya registradas. Los detalles y el formato recomendado de las
+imágenes están en `assets/README.md`.
+
 ---
 
 ## 6. Configuración
 
-### 4.1 `--dart-define`
+### 6.1 `--dart-define`
 
 | Define | Uso |
 | --- | --- |
@@ -336,7 +360,7 @@ navegador:
 Sin `CATALOG_BASE` la app funciona en **modo demo** con streams públicos
 (Apple BipBop, Mux, Sintel, Big Buck Bunny) e Internet Archive.
 
-### 4.2 Build
+### 6.2 Build
 
 ```bash
 flutter pub get

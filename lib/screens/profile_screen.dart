@@ -336,36 +336,60 @@ class ProfileScreen extends StatelessWidget {
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
                         color: OxyyColors.textPrimary)),
+                const SizedBox(height: 4),
+                const Text(
+                    'Los packs se agrupan por anime. Agrega más en '
+                    'lib/data/asset_packs.dart.',
+                    style: TextStyle(
+                        fontSize: 11, color: OxyyColors.textSecondary)),
                 const SizedBox(height: 16),
-                Wrap(
-                  spacing: 14,
-                  runSpacing: 14,
-                  children: [
-                    for (var i = 0; i < kAvatars.length; i++)
-                      GestureDetector(
-                        onTap: () {
-                          s.setAvatar(i);
-                          Navigator.pop(ctx);
-                        },
-                        child: Container(
-                          width: 62,
-                          height: 62,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            border: Border.all(
-                              color: i == s.avatarIndex
-                                  ? OxyyColors.accent
-                                  : Colors.transparent,
-                              width: 2.4,
+                // Un bloque por anime: así, cuando agregues más packs, el
+                // selector se ordena solo y no hay que tocar esta pantalla.
+                for (final pack in kAssetPacks) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(pack.anime,
+                        style: const TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w700,
+                            letterSpacing: 0.6,
+                            color: OxyyColors.accentSoft)),
+                  ),
+                  Wrap(
+                    spacing: 14,
+                    runSpacing: 14,
+                    children: [
+                      for (final asset in pack.avatars)
+                        Builder(builder: (context) {
+                          final i = kAvatars.indexOf(asset);
+                          return GestureDetector(
+                            onTap: () {
+                              s.setAvatar(i);
+                              Navigator.pop(ctx);
+                            },
+                            child: Container(
+                              width: 62,
+                              height: 62,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: i == s.avatarIndex
+                                      ? OxyyColors.accent
+                                      : Colors.transparent,
+                                  width: 2.4,
+                                ),
+                              ),
+                              child: ClipOval(
+                                child:
+                                    Image.asset(asset, fit: BoxFit.cover),
+                              ),
                             ),
-                          ),
-                          child: ClipOval(
-                            child: Image.asset(kAvatars[i], fit: BoxFit.cover),
-                          ),
-                        ),
-                      ),
-                  ],
-                ),
+                          );
+                        }),
+                    ],
+                  ),
+                  const SizedBox(height: 18),
+                ],
               ],
             ),
           ),

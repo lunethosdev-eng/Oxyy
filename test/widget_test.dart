@@ -2,7 +2,10 @@
 //
 // Cubren las tres piezas nuevas: Match de catálogo, Estadísticas de
 // visualización y la generación determinista de perfiles por código.
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:oxyy/data/asset_packs.dart';
 import 'package:oxyy/data/catalog.dart';
 import 'package:oxyy/data/models.dart';
 
@@ -118,5 +121,47 @@ void main() {
     expect(kAvatars, isNotEmpty);
     expect(kBadges, isNotEmpty);
     expect(seedHistory(), isNotEmpty);
+  });
+
+  group('packs de assets', () {
+    test('kAvatars y kBanners se aplanan desde kAssetPacks', () {
+      final avatars = <String>[
+        for (final p in kAssetPacks) ...p.avatars,
+      ];
+      final banners = <String>[
+        for (final p in kAssetPacks) ...p.banners,
+      ];
+      expect(kAvatars, avatars);
+      expect(kBanners, banners);
+    });
+
+    test('cada asset registrado existe en disco', () {
+      for (final pack in kAssetPacks) {
+        expect(pack.id, isNotEmpty);
+        expect(pack.anime, isNotEmpty);
+        expect(pack.avatars, isNotEmpty);
+        expect(pack.banners, isNotEmpty);
+        for (final path in <String>[...pack.avatars, ...pack.banners]) {
+          expect(File(path).existsSync(), isTrue, reason: 'falta $path');
+        }
+      }
+    });
+
+    test('los packs tienen ids únicos y no comparten rutas', () {
+      final ids = kAssetPacks.map((p) => p.id).toList();
+      expect(ids.toSet().length, ids.length);
+      final all = <String>[
+        for (final p in kAssetPacks) ...p.avatars,
+        for (final p in kAssetPacks) ...p.banners,
+      ];
+      expect(all.toSet().length, all.length);
+    });
+
+    test('assetPackOf resuelve el anime de un avatar', () {
+      final first = kAssetPacks.first;
+      expect(assetPackOf(first.avatars.first)?.anime, first.anime);
+      expect(assetPackOf('assets/nope.jpg'), isNull);
+      expect(avatarPackLabel(0), first.anime);
+    });
   });
 }
