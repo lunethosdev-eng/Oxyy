@@ -643,14 +643,22 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> with WidgetsBindi
   }
 
   void _downloadCurrent() {
-    final task = DownloadManager.instance.enqueue(
-      title: widget.args.title,
-      variant: _variant,
-      posterUrl: widget.args.posterUrl,
-      animeId: widget.args.animeId,
-      episodeNumber: widget.args.episodeNumber,
-    );
-    _toast('Descarga añadida · ${task.variant.qualityLabel}');
+    if (!DownloadManager.canDownload(_variant)) {
+      _toast('Esta fuente no admite descarga local.');
+      return;
+    }
+    try {
+      final task = DownloadManager.instance.enqueue(
+        title: widget.args.title,
+        variant: _variant,
+        posterUrl: widget.args.posterUrl,
+        animeId: widget.args.animeId,
+        episodeNumber: widget.args.episodeNumber,
+      );
+      _toast('Descarga añadida · ${task.variant.qualityLabel}');
+    } catch (e) {
+      _toast('No se pudo descargar: $e');
+    }
   }
 
   // -- Build ---------------------------------------------------------------
