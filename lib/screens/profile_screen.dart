@@ -116,14 +116,14 @@ class ProfileScreen extends StatelessWidget {
                       border:
                           Border.all(color: OxyyColors.accent.withOpacity(0.45)),
                     ),
-                    child: const Row(
+                    child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(CupertinoIcons.camera_fill,
+                        const Icon(CupertinoIcons.camera_fill,
                             size: 10, color: OxyyColors.accentSoft),
-                        SizedBox(width: 4),
+                        const SizedBox(width: 4),
                         Text(s.avatarUrl != null && s.avatarUrl!.isNotEmpty ? 'Pokke' : 'Cambiar',
-                            style: TextStyle(
+                            style: const TextStyle(
                                 fontSize: 9.5,
                                 fontWeight: FontWeight.w700,
                                 color: OxyyColors.accentSoft)),
