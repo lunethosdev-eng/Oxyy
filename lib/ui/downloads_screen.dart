@@ -12,6 +12,8 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 
 import '../engine/downloader.dart';
+import '../data/models.dart';
+import '../state/app_state.dart';
 import '../engine/models.dart';
 import '../theme/oxyy_colors.dart';
 import '../widgets/liquid_button.dart';
@@ -410,16 +412,25 @@ class _DownloadTile extends StatelessWidget {
       subtitles: task.variant.subtitles,
       container: path.split('.').last,
     );
+    final app = AppScope.of(context);
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         fullscreenDialog: true,
         builder: (_) => XuperPlayerScreen(
           args: PlayerArgs(
             title: task.title,
+            animeId: task.animeId,
+            episodeNumber: task.episodeNumber,
             subtitle: '${task.variant.qualityLabel} · ${task.variant.audio.label}',
             posterUrl: task.posterUrl,
             variants: <StreamVariant>[variant],
             subtitles: task.variant.subtitles,
+            startAt: task.animeId != null && task.episodeNumber != null ? app.resumePosition(task.animeId!, task.episodeNumber!) : null,
+            initialWatched: task.animeId != null && task.episodeNumber != null ? app.watchedDuration(task.animeId!, task.episodeNumber!) : Duration.zero,
+            onProgress: task.animeId != null && task.episodeNumber != null ? (sessionId, position, duration, watchedDelta, completed) => app.savePlayback(
+              sessionId: sessionId, anime: Anime(title: task.title), episode: task.episodeNumber!,
+              animeIdOverride: task.animeId, position: position, duration: duration, watchedDelta: watchedDelta, completed: completed,
+            ) : null,
           ),
         ),
       ),
