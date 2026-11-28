@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'screens/main_shell.dart';
 import 'screens/onboarding_screen.dart';
 import 'state/app_state.dart';
+import 'engine/oxyy_backend.dart';
 import 'theme/oxyy_colors.dart';
 
 Future<void> main() async {
@@ -24,6 +25,7 @@ Future<void> main() async {
     systemNavigationBarIconBrightness: Brightness.light,
   ));
 
+  await OxyyBackend.initialize();
   final state = AppState();
   await state.load();
 
