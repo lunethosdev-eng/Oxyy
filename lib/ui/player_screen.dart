@@ -43,6 +43,8 @@ class PlayerArgs {
   const PlayerArgs({
     required this.title,
     required this.variants,
+    this.animeId,
+    this.episodeNumber,
     this.subtitle,
     this.posterUrl,
     this.subtitles = const <SubtitleTrack>[],
@@ -50,10 +52,14 @@ class PlayerArgs {
     this.nextEpisodeLabel,
     this.partyRoomId,
     this.partyHost = false,
-    this.onCompleted,
+    this.startAt,
+    this.initialWatched = Duration.zero,
+    this.onProgress,
   });
 
   final String title;
+  final String? animeId;
+  final int? episodeNumber;
   final String? subtitle;
   final String? posterUrl;
   final List<StreamVariant> variants;
@@ -62,7 +68,9 @@ class PlayerArgs {
   final String? nextEpisodeLabel;
   final String? partyRoomId;
   final bool partyHost;
-  final Future<void> Function(Duration watchedDuration)? onCompleted;
+  final Duration? startAt;
+  final Duration initialWatched;
+  final Future<void> Function(String sessionId, Duration position, Duration duration, Duration watchedDelta, bool completed)? onProgress;
 
   List<StreamVariant> get safeVariants =>
       variants.where((v) => v.url.isNotEmpty).toList(growable: false);
@@ -83,7 +91,7 @@ class XuperPlayerScreen extends StatefulWidget {
 
 enum _GestureMode { none, brightness, volume, seek }
 
-class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
+class _XuperPlayerScreenState extends State<XuperPlayerScreen> with WidgetsBindingObserver {
   static const Color _accent = Color(0xFFF47521);
 
   VideoPlayerController? _video;
@@ -122,11 +130,26 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
   DateTime _lastPartyWrite = DateTime.fromMillisecondsSinceEpoch(0);
   bool _applyingRemotePartyState = false;
   bool _completionRecorded = false;
+  Duration _lastObservedPosition = Duration.zero;
+  Duration _watchedSinceSave = Duration.zero;
+  Duration _sessionWatched = Duration.zero;
+  DateTime _lastProgressSave = DateTime.now();
+  late final String _sessionId = _newSessionId();
+  bool _progressSaving = false;
+  bool _completionSaved = false;
+
+  String _newSessionId() {
+    final bytes = List<int>.generate(16, (_) => math.Random.secure().nextInt(256));
+    bytes[6] = (bytes[6] & 0x0f) | 0x40; bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    final h = bytes.map((b) => b.toRadixString(16).padLeft(2, '0')).join();
+    return '${h.substring(0,8)}-${h.substring(8,12)}-${h.substring(12,16)}-${h.substring(16,20)}-${h.substring(20)}';
+  }
   bool get _isPartyGuest => widget.args.partyRoomId != null && !widget.args.partyHost;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _variant = widget.args.safeVariants.isNotEmpty
         ? widget.args.safeVariants.first
         : (widget.args.variants.isNotEmpty
@@ -161,7 +184,7 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
       _volume = await VolumeController.instance.getVolume();
     } catch (_) {}
     if (mounted) setState(() {});
-    await _openVariant(_variant);
+    await _openVariant(_variant, startAt: widget.args.startAt);
     _autoSelectSubtitle();
   }
 
@@ -195,6 +218,7 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
         await controller.seekTo(resumeAt);
       }
       await controller.play();
+      _lastObservedPosition = controller.value.position;
       controller.addListener(_onTick);
 
       await previous?.pause();
@@ -229,19 +253,53 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
 
   void _onTick() {
     final v = _video;
-    if (v == null || !mounted) return;
+    if (v == null || !mounted || !v.value.isInitialized) return;
+    final current = v.value.position;
+    final previous = _lastObservedPosition;
+    if (v.value.isPlaying) {
+      final delta = current - previous;
+      // Ignore seeks, decoder jumps and discontinuities; only count forward playback ticks.
+      if (delta > Duration.zero && delta <= const Duration(seconds: 2)) {
+        _watchedSinceSave += delta;
+        _sessionWatched += delta;
+      }
+    }
+    _lastObservedPosition = current;
     final doc = _subtitleDoc;
     if (doc != null && !doc.isEmpty) {
-      final cue = doc.cueAt(v.value.position);
+      final cue = doc.cueAt(current);
       if (cue != _activeCue) setState(() => _activeCue = cue);
     }
     final duration = v.value.duration;
-    if (!_completionRecorded && duration > Duration.zero && v.value.position.inMilliseconds >= (duration.inMilliseconds * .95)) {
+    final completed = duration > Duration.zero && current.inMilliseconds >= (duration.inMilliseconds * .95) && _sessionWatched >= const Duration(seconds: 5) && (_sessionWatched + widget.args.initialWatched).inMilliseconds >= (duration.inMilliseconds * .70);
+    if (completed && !_completionRecorded) {
       _completionRecorded = true;
-      widget.args.onCompleted?.call(v.value.position);
+      _flushPlaybackProgress(completed: true);
+    } else if (_watchedSinceSave >= const Duration(seconds: 15) || DateTime.now().difference(_lastProgressSave) >= const Duration(seconds: 20)) {
+      _flushPlaybackProgress();
     }
     if (widget.args.partyRoomId != null && widget.args.partyHost && !_applyingRemotePartyState && DateTime.now().difference(_lastPartyWrite).inSeconds >= 4) {
       _publishPartyState();
+    }
+  }
+
+  Future<void> _flushPlaybackProgress({bool completed = false}) async {
+    if (_progressSaving || widget.args.onProgress == null) return;
+    final video = _video;
+    if (video == null || !video.value.isInitialized) return;
+    final delta = _watchedSinceSave;
+    if (delta < const Duration(seconds: 5) && !completed) return;
+    _progressSaving = true;
+    _watchedSinceSave = Duration.zero;
+    _lastProgressSave = DateTime.now();
+    try {
+      await widget.args.onProgress!(_sessionId, video.value.position, video.value.duration, delta, completed);
+      if (completed) _completionSaved = true;
+    } catch (_) {
+      _watchedSinceSave += delta;
+    } finally {
+      _progressSaving = false;
+      if (_completionRecorded && !_completionSaved) { unawaited(_flushPlaybackProgress(completed: true)); }
     }
   }
 
@@ -327,10 +385,19 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
   // -- Ciclo de vida -------------------------------------------------------
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive || state == AppLifecycleState.paused || state == AppLifecycleState.detached) {
+      unawaited(_flushPlaybackProgress());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _hideTimer?.cancel();
     _hudTimer?.cancel();
     _toastTimer?.cancel();
+    unawaited(_flushPlaybackProgress(completed: _completionRecorded));
     _video?.removeListener(_onTick);
     _video?.dispose();
     final party = _partyChannel; if (party != null) OxyyBackend.client.removeChannel(party);
@@ -390,6 +457,7 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
     setState(() {
       if (v.value.isPlaying) {
         v.pause();
+        _flushPlaybackProgress();
       } else {
         v.play();
       }
@@ -579,6 +647,8 @@ class _XuperPlayerScreenState extends State<XuperPlayerScreen> {
       title: widget.args.title,
       variant: _variant,
       posterUrl: widget.args.posterUrl,
+      animeId: widget.args.animeId,
+      episodeNumber: widget.args.episodeNumber,
     );
     _toast('Descarga añadida · ${task.variant.qualityLabel}');
   }
