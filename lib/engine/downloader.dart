@@ -88,6 +88,8 @@ class DownloadTask {
     required this.title,
     required this.variant,
     this.posterUrl,
+    this.animeId,
+    this.episodeNumber,
     this.status = DownloadStatus.queued,
     this.receivedBytes = 0,
     this.totalBytes = 0,
@@ -106,6 +108,8 @@ class DownloadTask {
   final String title;
   final StreamVariant variant;
   final String? posterUrl;
+  final String? animeId;
+  final int? episodeNumber;
 
   DownloadStatus status;
   int receivedBytes;
@@ -177,6 +181,8 @@ class DownloadTask {
         'title': title,
         'variant': variant.toJson(),
         'posterUrl': posterUrl,
+        'animeId': animeId,
+        'episodeNumber': episodeNumber,
         'status': status.name,
         'receivedBytes': receivedBytes,
         'totalBytes': totalBytes,
@@ -205,6 +211,8 @@ class DownloadTask {
       title: '${j['title']}',
       variant: StreamVariant.fromJson(Map<String, dynamic>.from(j['variant'] as Map)),
       posterUrl: j['posterUrl'] as String?,
+      animeId: j['animeId'] as String?,
+      episodeNumber: (j['episodeNumber'] as num?)?.toInt(),
       status: status,
       receivedBytes: (j['receivedBytes'] as num?)?.toInt() ?? 0,
       totalBytes: (j['totalBytes'] as num?)?.toInt() ?? 0,
@@ -324,6 +332,8 @@ class DownloadManager extends ChangeNotifier {
     required String title,
     required StreamVariant variant,
     String? posterUrl,
+    String? animeId,
+    int? episodeNumber,
   }) {
     final existing = _tasks.where(
       (t) =>
@@ -338,6 +348,8 @@ class DownloadManager extends ChangeNotifier {
       title: title,
       variant: variant,
       posterUrl: posterUrl,
+      animeId: animeId,
+      episodeNumber: episodeNumber,
     );
     _tasks.insert(0, task);
     _scheduleSave();
