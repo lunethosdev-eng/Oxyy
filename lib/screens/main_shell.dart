@@ -8,6 +8,7 @@
 import 'package:flutter/cupertino.dart';
 
 import '../data/models.dart';
+import '../state/app_state.dart';
 import '../state/shell_state.dart';
 import '../theme/oxyy_colors.dart';
 import '../ui/downloads_screen.dart';
@@ -60,6 +61,7 @@ class _MainShellState extends State<MainShell>
             posterUrl: anime.cover,
             episodeLabel: 'Episodio ${episode.number} · ${episode.title}',
             searchQuery: '${anime.title} episodio ${episode.number}',
+            onCompleted: (duration) => AppScope.of(context).recordWatchedEpisode(anime: anime, episode: episode.number, watchedDuration: duration),
           );
         },
       ),
