@@ -235,13 +235,26 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
   }
 
   void _download(StreamVariant variant) {
-    DownloadManager.instance.enqueue(
-      title: widget.title,
-      variant: variant,
-      posterUrl: widget.posterUrl,
-      animeId: widget.animeId,
-      episodeNumber: widget.episodeNumber,
-    );
+    if (!DownloadManager.canDownload(variant)) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        const SnackBar(content: Text('Esta fuente no admite descarga local. Elige MP4 o HLS VOD.')),
+      );
+      return;
+    }
+    try {
+      DownloadManager.instance.enqueue(
+        title: widget.title,
+        variant: variant,
+        posterUrl: widget.posterUrl,
+        animeId: widget.animeId,
+        episodeNumber: widget.episodeNumber,
+      );
+    } catch (e) {
+      ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+        SnackBar(content: Text('No se pudo añadir la descarga: $e')),
+      );
+      return;
+    }
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
         backgroundColor: _surfaceHigh,
@@ -735,7 +748,7 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
                   ),
                 ),
                 IconButton(
-                  onPressed: () => _download(variant),
+                  onPressed: DownloadManager.canDownload(variant) ? () => _download(variant) : null,
                   icon: const Icon(CupertinoIcons.arrow_down_to_line,
                       color: _textSecondary, size: 18),
                   tooltip: 'Descargar',
