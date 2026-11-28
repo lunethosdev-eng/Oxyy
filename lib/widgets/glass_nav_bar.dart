@@ -1,8 +1,8 @@
 // OXYY — Nav flotante tipo píldora de cristal líquido.
 //
 // Estados:
-//  * expandido  → 5 destinos con etiqueta, cápsula de cristal deslizante.
-//  * compacto   → sólo el icono de la sección activa + la foto de perfil.
+//  * expandido  → cuatro destinos con etiqueta.
+//  * compacto   → sección activa + avatar separado como gota de cristal.
 //
 // La transición NO cambia de widget: se interpolan los anchos dentro del mismo
 // `LiquidGlass`, de modo que la píldora se estira/encoge como una gota.
@@ -26,10 +26,8 @@ class NavDestination {
 
 const kNavDestinations = <NavDestination>[
   NavDestination(CupertinoIcons.house, CupertinoIcons.house_fill, 'Inicio'),
+  NavDestination(CupertinoIcons.square_grid_2x2, CupertinoIcons.square_grid_2x2, 'Browse'),
   NavDestination(CupertinoIcons.search, CupertinoIcons.search, 'Buscar'),
-  NavDestination(CupertinoIcons.person_2, CupertinoIcons.person_2_fill, 'Party'),
-  NavDestination(
-      CupertinoIcons.arrow_down_to_line, CupertinoIcons.arrow_down_to_line, 'Descargas'),
   NavDestination(CupertinoIcons.person_crop_circle,
       CupertinoIcons.person_crop_circle_fill, 'Perfil'),
 ];
@@ -93,7 +91,7 @@ class _GlassNavBarState extends State<GlassNavBar>
       final width = constraints.maxWidth;
       const padH = 8.0;
       const gap = 4.0;
-      const count = 5;
+      const count = 4;
       final expandedItemW = (width - padH * 2 - gap * (count - 1)) / count;
 
       return AnimatedBuilder(
@@ -101,56 +99,53 @@ class _GlassNavBarState extends State<GlassNavBar>
         builder: (context, _) {
           final t = _t.value.clamp(0.0, 1.0);
           final itemW = lerpDouble(expandedItemW, 0, t)!;
-          final activeW = lerpDouble(expandedItemW, 58, t)!;
           final avatarW = lerpDouble(0, 44, t)!;
           final showLabels = t < 0.45;
           final gapNow = gap * (1 - t);
 
           final children = <Widget>[];
           for (var i = 0; i < kNavDestinations.length; i++) {
-            final active = i == widget.index;
             final d = kNavDestinations[i];
-            if (active) {
+            final pinned = i == 0 || i == 2; // Home + Search remain visible when compact.
+            if (pinned) {
               children.add(_NavItem(
                 destination: d,
-                active: true,
-                width: activeW,
+                active: widget.index == i,
+                width: lerpDouble(expandedItemW, 58, t)!,
                 showLabel: showLabels,
                 onTap: () => widget.onSelect(i),
               ));
             } else {
-              children.add(
-                SizedBox(
-                  width: itemW,
-                  child: ClipRect(
-                    child: OverflowBox(
-                      minWidth: expandedItemW,
-                      maxWidth: expandedItemW,
-                      alignment: Alignment.center,
-                      child: Opacity(
-                        opacity: (1 - t).clamp(0.0, 1.0),
-                        child: IgnorePointer(
-                          ignoring: t > 0.5,
-                          child: _NavItem(
-                            destination: d,
-                            active: false,
-                            width: expandedItemW,
-                            showLabel: true,
-                            onTap: () => widget.onSelect(i),
-                          ),
+              children.add(SizedBox(
+                width: itemW,
+                child: ClipRect(
+                  child: OverflowBox(
+                    minWidth: expandedItemW,
+                    maxWidth: expandedItemW,
+                    alignment: Alignment.center,
+                    child: Opacity(
+                      opacity: (1 - t).clamp(0.0, 1.0),
+                      child: IgnorePointer(
+                        ignoring: t > 0.5,
+                        child: _NavItem(
+                          destination: d,
+                          active: widget.index == i,
+                          width: expandedItemW,
+                          showLabel: true,
+                          onTap: () => widget.onSelect(i),
                         ),
                       ),
                     ),
                   ),
                 ),
-              );
+              ));
             }
             if (i != kNavDestinations.length - 1) {
               children.add(SizedBox(width: gapNow));
             }
           }
 
-          // El avatar "viaja" desde el header: crece desde 0 y aparece con fade.
+          // Perfil se desprende como una gota de cristal al compactar la barra.
           children.add(
             SizedBox(
               width: avatarW,
@@ -164,8 +159,8 @@ class _GlassNavBarState extends State<GlassNavBar>
                     child: IgnorePointer(
                       ignoring: t < 0.5,
                       child: GestureDetector(
-                        onTap: () => widget.onSelect(4),
-                        child: _NavAvatar(asset: app.avatarAsset),
+                        onTap: () => widget.onSelect(3),
+                        child: _NavAvatar(asset: app.avatarAsset, remoteUrl: app.avatarUrl, selected: widget.index == 3),
                       ),
                     ),
                   ),
@@ -307,8 +302,10 @@ class _NavItemState extends State<_NavItem> with SingleTickerProviderStateMixin 
 }
 
 class _NavAvatar extends StatelessWidget {
-  const _NavAvatar({required this.asset});
+  const _NavAvatar({required this.asset, this.remoteUrl, this.selected = false});
   final String asset;
+  final String? remoteUrl;
+  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -317,7 +314,7 @@ class _NavAvatar extends StatelessWidget {
       height: 38,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        border: Border.all(color: Colors.white.withOpacity(0.22), width: 1.4),
+        border: Border.all(color: selected ? OxyyColors.accentSoft : Colors.white.withOpacity(0.22), width: selected ? 2 : 1.4),
         boxShadow: [
           BoxShadow(
             color: OxyyColors.accent.withOpacity(0.28),
@@ -327,8 +324,10 @@ class _NavAvatar extends StatelessWidget {
         ],
       ),
       child: ClipOval(
-        child: Image.asset(
-          asset,
+        child: remoteUrl != null && remoteUrl!.startsWith('http')
+            ? Image.network(remoteUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset(asset, fit: BoxFit.cover))
+            : Image.asset(
+          remoteUrl != null && remoteUrl!.isNotEmpty ? remoteUrl! : asset,
           fit: BoxFit.cover,
           errorBuilder: (_, __, ___) => const ColoredBox(
             color: OxyyColors.surfaceHigh,
