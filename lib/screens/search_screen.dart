@@ -29,11 +29,14 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _loading = false;
   String? _error;
   List<Anime> _results = [];
+  List<Anime> _popular = [];
+  bool _popularLoading = true;
   double _lastOffset = 0;
 
   @override
   void initState() {
     super.initState();
+    _loadPopular();
     _scroll.addListener(() {
       final shell = ShellScope.maybeOf(context);
       if (shell == null) return;
@@ -52,6 +55,15 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
+  Future<void> _loadPopular() async {
+    try {
+      final items = await _catalogSearch.popular();
+      if (mounted) setState(() { _popular = items; _popularLoading = false; });
+    } catch (e) {
+      if (mounted) setState(() { _error = e.toString(); _popularLoading = false; });
+    }
+  }
+
   void _onChanged(String v) {
     _debounce?.cancel();
     setState(() {
@@ -66,9 +78,21 @@ class _SearchScreenState extends State<SearchScreen> {
     _debounce = Timer(const Duration(milliseconds: 500), _run);
   }
 
+  Future<void> _searchGenre(String genre) async {
+    _debounce?.cancel();
+    setState(() { _query = genre; _loading = true; _error = null; });
+    try {
+      final items = await _catalogSearch.searchGenre(genre);
+      if (!mounted || _query != genre) return;
+      setState(() { _results = items; _loading = false; });
+    } catch (e) {
+      if (mounted) setState(() { _error = e.toString(); _loading = false; });
+    }
+  }
+
   Future<void> _run() async {
     final q = _query;
-    setState(() => _loading = true);
+    setState(() { _loading = true; _error = null; });
     try {
       final r = await _catalogSearch.search(q);
       if (!mounted || q != _query) return;
@@ -152,61 +176,32 @@ class _SearchScreenState extends State<SearchScreen> {
                   label: g,
                   onTap: () {
                     _ctrl.text = g;
-                    _onChanged(g);
+                    _searchGenre(g);
                   },
                 ),
             ],
           ),
           const SizedBox(height: 26),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(18),
-            decoration: BoxDecoration(
-              color: OxyyColors.surface.withOpacity(0.55),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: OxyyColors.separator),
+          const Text('Populares ahora', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1, color: OxyyColors.textSecondary)),
+          const SizedBox(height: 12),
+          if (_popularLoading)
+            const Padding(padding: EdgeInsets.all(24), child: Center(child: CupertinoActivityIndicator()))
+          else if (_popular.isEmpty)
+            Padding(padding: const EdgeInsets.all(20), child: Text(_error ?? 'No se pudo cargar el catálogo popular.', style: const TextStyle(color: OxyyColors.textSecondary, fontSize: 12)))
+          else
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              itemCount: _popular.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: 2, mainAxisSpacing: 16, crossAxisSpacing: 14, childAspectRatio: 0.60),
+              itemBuilder: (_, i) => AnimeCard(anime: _popular[i], width: double.infinity, onTap: () => widget.onOpenAnime(_popular[i])),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  CatalogSearchConfig.isConfigured
-                      ? 'Busca en tu catálogo'
-                      : 'Catálogo sin configurar',
-                  style: const TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w700,
-                      color: OxyyColors.textPrimary),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  CatalogSearchConfig.isConfigured
-                      ? 'Escribe el nombre de un anime o selecciona un género.'
-                      : 'Los títulos y las tendencias no se mostrarán con datos de demostración. Configura CATALOG_BASE para consultar una fuente real.',
-                  style: const TextStyle(
-                      fontSize: 12, height: 1.45,
-                      color: OxyyColors.textSecondary),
-                ),
-              ],
-            ),
-          ),
           const SizedBox(height: 130),
         ],
       );
     }
     if (_loading) {
       return const Center(child: CupertinoActivityIndicator(radius: 14));
-    }
-    if (!CatalogSearchConfig.isConfigured) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: oxText(
-            'El catálogo no está configurado. No se mostrarán resultados inventados.',
-            color: OxyyColors.textSecondary,
-            align: TextAlign.center,
-          ),
-        ),
-      );
     }
     if (_error != null) {
       return Center(
