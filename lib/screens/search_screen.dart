@@ -158,27 +158,35 @@ class _SearchScreenState extends State<SearchScreen> {
             ],
           ),
           const SizedBox(height: 26),
-          const Text('Populares',
-              style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1,
-                  color: OxyyColors.textSecondary)),
-          const SizedBox(height: 12),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: kTrending.length,
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              mainAxisSpacing: 16,
-              crossAxisSpacing: 14,
-              childAspectRatio: 0.60,
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(18),
+            decoration: BoxDecoration(
+              color: OxyyColors.surface.withOpacity(0.55),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: OxyyColors.separator),
             ),
-            itemBuilder: (_, i) => AnimeCard(
-              anime: kTrending[i],
-              width: double.infinity,
-              onTap: () => widget.onOpenAnime(kTrending[i]),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  CatalogSearchConfig.isConfigured
+                      ? 'Busca en tu catálogo'
+                      : 'Catálogo sin configurar',
+                  style: const TextStyle(
+                      fontSize: 14, fontWeight: FontWeight.w700,
+                      color: OxyyColors.textPrimary),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  CatalogSearchConfig.isConfigured
+                      ? 'Escribe el nombre de un anime o selecciona un género.'
+                      : 'Los títulos y las tendencias no se mostrarán con datos de demostración. Configura CATALOG_BASE para consultar una fuente real.',
+                  style: const TextStyle(
+                      fontSize: 12, height: 1.45,
+                      color: OxyyColors.textSecondary),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 130),
@@ -187,6 +195,18 @@ class _SearchScreenState extends State<SearchScreen> {
     }
     if (_loading) {
       return const Center(child: CupertinoActivityIndicator(radius: 14));
+    }
+    if (!CatalogSearchConfig.isConfigured) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: oxText(
+            'El catálogo no está configurado. No se mostrarán resultados inventados.',
+            color: OxyyColors.textSecondary,
+            align: TextAlign.center,
+          ),
+        ),
+      );
     }
     if (_error != null) {
       return Center(
