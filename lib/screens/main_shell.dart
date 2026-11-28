@@ -13,6 +13,7 @@ import '../theme/oxyy_colors.dart';
 import '../ui/downloads_screen.dart';
 import '../ui/source_picker.dart';
 import '../widgets/glass_nav_bar.dart';
+import 'anime_detail_screen.dart';
 import 'home_screen.dart';
 import 'party_screen.dart';
 import 'profile_screen.dart';
@@ -48,15 +49,21 @@ class _MainShellState extends State<MainShell>
   }
 
   void _open(Anime anime) {
-    // Home y Search comparten el mismo flujo: catálogo → ProviderRegistry →
-    // selector de fuentes → Xuper Player. No se copia la URL al portapapeles.
-    showSourcePicker(
-      context,
-      title: anime.title,
-      pageUrl: anime.url,
-      posterUrl: anime.cover,
-      episodeLabel: anime.episodeLabel.isEmpty ? null : anime.episodeLabel,
-    );
+    Navigator.of(context).push(CupertinoPageRoute<void>(
+      builder: (_) => AnimeDetailScreen(
+        anime: anime,
+        onOpenRelated: _open,
+        onPlayEpisode: (episode) {
+          showSourcePicker(
+            context,
+            title: anime.title,
+            posterUrl: anime.cover,
+            episodeLabel: 'Episodio ${episode.number} · ${episode.title}',
+            searchQuery: '${anime.title} episodio ${episode.number}',
+          );
+        },
+      ),
+    ));
   }
 
   void _select(int i) {
