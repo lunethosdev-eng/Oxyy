@@ -1049,8 +1049,8 @@ class InternetArchiveProvider extends StreamProvider {
 }
 
 /// Proveedor HTML configurable. No trae selectores de ningún sitio concreto:
-/// se configura en compilación con `--dart-define=CATALOG_BASE=…` y los
-/// selectores de `--dart-define=CATALOG_RESULT_SELECTOR=…`. Úsalo únicamente
+/// se configura en compilación con `--dart-define=OXY_SOURCE_BASE=…` y los
+/// selectores `OXY_SOURCE_SEARCH` / `OXY_SOURCE_RESULT_SELECTOR`. Úsalo únicamente
 /// con fuentes sobre las que tengas derechos de acceso.
 class ConfigurableHtmlProvider extends StreamProvider {
   ConfigurableHtmlProvider({HostResolverRegistry? resolvers, EngineHttp? http})
@@ -1060,24 +1060,30 @@ class ConfigurableHtmlProvider extends StreamProvider {
   final HostResolverRegistry _resolvers;
   final EngineHttp _http;
 
-  static const baseUrl =
-      String.fromEnvironment('CATALOG_BASE', defaultValue: '');
-  static const searchPath =
-      String.fromEnvironment('CATALOG_SEARCH', defaultValue: '/?s=');
+  static const baseUrl = String.fromEnvironment(
+    'OXY_SOURCE_BASE',
+    defaultValue: String.fromEnvironment('CATALOG_BASE', defaultValue: ''),
+  );
+  static const searchPath = String.fromEnvironment(
+    'OXY_SOURCE_SEARCH',
+    defaultValue: String.fromEnvironment('CATALOG_SEARCH', defaultValue: '/?s='),
+  );
   static const resultSelector = String.fromEnvironment(
-    'CATALOG_RESULT_SELECTOR',
-    defaultValue: 'article a[href], .anime-card a[href], .item a[href]',
+    'OXY_SOURCE_RESULT_SELECTOR',
+    defaultValue: String.fromEnvironment('CATALOG_RESULT_SELECTOR',
+      defaultValue: 'article a[href], .anime-card a[href], .item a[href]',
+    ),
   );
 
   @override
   String get id => 'web';
 
   @override
-  String get name => 'Catálogo web';
+  String get name => 'Fuente HTML configurada';
 
   @override
   String get description => baseUrl.isEmpty
-      ? 'Sin configurar (usa --dart-define=CATALOG_BASE=…)'
+      ? 'Sin configurar (usa --dart-define=OXY_SOURCE_BASE=…)'
       : baseUrl;
 
   @override
@@ -1279,7 +1285,6 @@ class ProviderRegistry {
 
   final List<StreamProvider> providers = [
     if (enableShowcase) PublicShowcaseProvider(),
-    InternetArchiveProvider(),
     ConfigurableHtmlProvider(),
     DirectLinkProvider(),
   ];
