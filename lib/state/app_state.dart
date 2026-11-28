@@ -1,37 +1,39 @@
-// OXYY — Estado global persistido en shared_preferences.
-import 'dart:convert';
-
+// OXYY — estado de app + autenticación y sincronización remota.
 import 'package:flutter/cupertino.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../data/catalog.dart';
 import '../data/models.dart';
+import '../engine/oxyy_backend.dart';
 
 class AppState extends ChangeNotifier {
   SharedPreferences? _p;
   bool loaded = false;
+  bool syncing = false;
+  String? backendError;
 
-  // Preferencias visuales.
   bool liquidEnabled = true;
   bool glassEnabled = true;
   bool reduceMotion = false;
 
-  // Cuenta local.
   bool registered = false;
   String username = '';
   String nickname = '';
   String email = '';
+  String? avatarUrl;
+  String? bannerUrl;
+  String? get currentUserId => OxyyBackend.userId;
 
-  // Personalización.
   int bannerIndex = 0;
   int avatarIndex = 0;
-
-  // Actividad.
   List<WatchEntry> history = [];
   List<String> watchlist = [];
+  Set<String> favorites = {};
+  List<Map<String, dynamic>> friends = [];
+  List<Map<String, dynamic>> incomingRequests = [];
 
   int get watched => history.length;
-
   WatchStats get stats => computeStats(history);
 
   Future<void> load() async {
@@ -39,185 +41,210 @@ class AppState extends ChangeNotifier {
     liquidEnabled = _p!.getBool('liquid') ?? true;
     glassEnabled = _p!.getBool('glass') ?? true;
     reduceMotion = _p!.getBool('reduceMotion') ?? false;
-    registered = _p!.getBool('registered') ?? false;
-    username = _p!.getString('username') ?? '';
-    nickname = _p!.getString('nickname') ?? '';
-    email = _p!.getString('email') ?? '';
     bannerIndex = _p!.getInt('banner') ?? 0;
     avatarIndex = _p!.getInt('avatar') ?? 0;
-    watchlist = _p!.getStringList('watchlist') ?? [];
-
-    // Migración única: las versiones anteriores precargaban historial,
-    // progreso, pendientes y amigos generados localmente. Ninguno procedía
-    // de una reproducción o cuenta real, así que se eliminan al actualizar.
-    const cleanupKey = 'oxyy_phase2_demo_data_cleaned';
-    if (!(_p!.getBool(cleanupKey) ?? false)) {
-      await _p!.remove('history');
-      await _p!.remove('watched');
-      await _p!.remove('friends');
-      const seededTitles = <String>{
-        'sousou no frieren',
-        'jujutsu kaisen',
-        'solo leveling',
-        'kimetsu no yaiba',
-        'chainsaw man',
-        'dandadan',
-      };
-      watchlist = watchlist
-          .where((title) => !seededTitles.contains(title.toLowerCase()))
-          .toList(growable: true);
-      await _p!.setStringList('watchlist', watchlist);
-      await _p!.setBool(cleanupKey, true);
-    }
-
-    final rawHistory = _p!.getString('history');
-    if (rawHistory != null && rawHistory.isNotEmpty) {
-      try {
-        history = (jsonDecode(rawHistory) as List)
-            .map((e) => WatchEntry.fromJson(e as Map<String, dynamic>))
-            .toList();
-      } catch (_) {
-        history = [];
-      }
+    // Las credenciales y el estado de sesión nunca se guardan en preferencias.
+    registered = OxyyBackend.user != null;
+    if (registered) {
+      await _loadRemoteAccount();
+    } else {
+      username = nickname = email = '';
+      avatarUrl = bannerUrl = null;
+      watchlist = [];
+      favorites = {};
+      history = [];
     }
     loaded = true;
     notifyListeners();
   }
 
-  // ── Preferencias ──────────────────────────────────────────────────────────
-  Future<void> setLiquid(bool v) async {
-    liquidEnabled = v;
+  Future<void> _loadRemoteAccount() async {
+    final user = OxyyBackend.user;
+    if (user == null) return;
+    syncing = true;
     notifyListeners();
-    await _p?.setBool('liquid', v);
+    try {
+      final db = OxyyBackend.client;
+      final profile = await db.from('oxyy_profiles').select().eq('id', user.id).maybeSingle();
+      username = (profile?['username'] ?? user.userMetadata?['oxyy_username'] ?? user.email?.split('@').first ?? '').toString();
+      nickname = (profile?['display_name'] ?? user.userMetadata?['oxyy_display_name'] ?? username).toString();
+      email = user.email ?? '';
+      avatarUrl = profile?['avatar_url']?.toString();
+      bannerUrl = profile?['banner_url']?.toString();
+      if (profile == null) {
+        await db.from('oxyy_profiles').upsert({'id': user.id, 'username': username, 'display_name': nickname});
+      }
+      final favRows = await db.from('oxyy_favorites').select('anime_id').eq('user_id', user.id);
+      favorites = favRows.map((e) => e['anime_id'].toString()).toSet();
+      final listRows = await db.from('oxyy_watchlist').select('title').eq('user_id', user.id).order('created_at');
+      watchlist = listRows.map((e) => e['title'].toString()).toList();
+      final historyRows = await db.from('oxyy_watch_history').select().eq('user_id', user.id).order('watched_at', ascending: false).limit(500);
+      history = historyRows.map((e) => WatchEntry(
+        animeId: e['anime_id'].toString(), title: e['title'].toString(), genre: 'General', studio: '',
+        minutes: (e['watched_minutes'] as num?)?.toInt() ?? 0,
+        episode: (e['episode_number'] as num?)?.toInt() ?? 1,
+        watchedAt: DateTime.tryParse(e['watched_at'].toString()) ?? DateTime.fromMillisecondsSinceEpoch(0),
+      )).toList();
+      await refreshSocial();
+      backendError = null;
+    } catch (e) {
+      backendError = _friendlyError(e);
+    } finally {
+      syncing = false;
+      notifyListeners();
+    }
   }
 
-  Future<void> setGlass(bool v) async {
-    glassEnabled = v;
-    notifyListeners();
-    await _p?.setBool('glass', v);
-  }
+  String _friendlyError(Object e) => e is AuthException || e is PostgrestException ? e.toString() : 'No se pudo sincronizar con Supabase: $e';
 
-  Future<void> setReduceMotion(bool v) async {
-    reduceMotion = v;
-    notifyListeners();
-    await _p?.setBool('reduceMotion', v);
-  }
+  Future<void> setLiquid(bool v) async { liquidEnabled = v; notifyListeners(); await _p?.setBool('liquid', v); }
+  Future<void> setGlass(bool v) async { glassEnabled = v; notifyListeners(); await _p?.setBool('glass', v); }
+  Future<void> setReduceMotion(bool v) async { reduceMotion = v; notifyListeners(); await _p?.setBool('reduceMotion', v); }
 
-  // ── Cuenta ────────────────────────────────────────────────────────────────
-  Future<void> register({
-    required String username,
-    required String nickname,
-    required String email,
-  }) async {
-    this.username = username;
-    this.nickname = nickname;
-    this.email = email;
+  Future<void> register({required String username, required String nickname, required String email, required String password}) async {
+    final normalized = username.trim().toLowerCase();
+    final response = await OxyyBackend.client.auth.signUp(
+      email: email.trim(), password: password,
+      data: {'oxyy_username': normalized, 'oxyy_display_name': nickname.trim()},
+    );
+    if (response.session == null) {
+      throw const AuthException('Revisa tu correo para confirmar la cuenta y después inicia sesión.');
+    }
+    await _ensureOwnProfile(normalized, nickname.trim());
     registered = true;
+    await _loadRemoteAccount();
+  }
+
+  Future<void> signIn({required String email, required String password}) async {
+    await OxyyBackend.client.auth.signInWithPassword(email: email.trim(), password: password);
+    final user = OxyyBackend.user!;
+    final profile = await OxyyBackend.client.from('oxyy_profiles').select('username,display_name').eq('id', user.id).maybeSingle();
+    final fallback = user.email?.split('@').first ?? 'usuario';
+    await _ensureOwnProfile((profile?['username'] ?? fallback).toString(), (profile?['display_name'] ?? fallback).toString());
+    registered = true;
+    await _loadRemoteAccount();
+  }
+
+  Future<void> _ensureOwnProfile(String userName, String displayName) async {
+    final user = OxyyBackend.user!;
+    await OxyyBackend.client.from('oxyy_profiles').upsert({
+      'id': user.id, 'username': userName.toLowerCase(), 'display_name': displayName,
+    }, onConflict: 'id');
+  }
+
+  Future<void> updateProfile({String? displayName, String? username}) async {
+    final id = currentUserId;
+    if (id == null) return;
+    final values = <String, dynamic>{'updated_at': DateTime.now().toUtc().toIso8601String()};
+    if (displayName != null) values['display_name'] = displayName.trim();
+    if (username != null) values['username'] = username.trim().toLowerCase();
+    await OxyyBackend.client.from('oxyy_profiles').update(values).eq('id', id);
+    if (displayName != null) nickname = displayName.trim();
+    if (username != null) this.username = username.trim().toLowerCase();
     notifyListeners();
-    await _p?.setString('username', username);
-    await _p?.setString('nickname', nickname);
-    await _p?.setString('email', email);
-    await _p?.setBool('registered', true);
   }
 
   Future<void> cycleBanner() async {
     bannerIndex = (bannerIndex + 1) % kBanners.length;
-    notifyListeners();
-    await _p?.setInt('banner', bannerIndex);
+    notifyListeners(); await _p?.setInt('banner', bannerIndex);
   }
-
-  Future<void> setAvatar(int i) async {
-    avatarIndex = i % kAvatars.length;
-    notifyListeners();
-    await _p?.setInt('avatar', avatarIndex);
-  }
-
+  Future<void> setAvatar(int i) async { avatarIndex = i % kAvatars.length; notifyListeners(); await _p?.setInt('avatar', avatarIndex); }
   String get avatarAsset => kAvatars[avatarIndex % kAvatars.length];
   String get bannerAsset => kBanners[bannerIndex % kBanners.length];
-
   String get displayName => nickname.isNotEmpty ? nickname : username;
 
-  // ── Actividad ─────────────────────────────────────────────────────────────
-  /// Registra un episodio únicamente cuando el reproductor confirme que
-  /// terminó. No se incrementan contadores sin una entrada verificable.
-  Future<void> recordWatchedEpisode({
-    required Anime anime,
-    required int episode,
-    required Duration watchedDuration,
-  }) async {
-    final minutes = watchedDuration.inMinutes;
-    if (episode < 1 || minutes < 1) return;
-    history = [
-      ...history,
-      WatchEntry(
-        animeId: anime.id,
-        title: anime.title,
-        genre: anime.genre.isEmpty ? 'General' : anime.genre,
-        studio: anime.studio.isEmpty ? 'Independiente' : anime.studio,
-        minutes: minutes,
-        episode: episode,
-        watchedAt: DateTime.now(),
-      ),
-    ];
+  Future<void> toggleFavorite(Anime anime) async {
+    final id = currentUserId;
+    if (id == null) throw AuthException('Inicia sesión para guardar favoritos.');
+    if (favorites.contains(anime.id)) {
+      await OxyyBackend.client.from('oxyy_favorites').delete().eq('user_id', id).eq('anime_id', anime.id);
+      favorites.remove(anime.id);
+    } else {
+      await OxyyBackend.client.from('oxyy_favorites').insert({'user_id': id, 'anime_id': anime.id, 'title': anime.title, 'poster_url': anime.cover, 'anime_url': anime.url});
+      favorites.add(anime.id);
+    }
     notifyListeners();
-    await _persistHistory();
   }
 
-  Future<void> _persistHistory() async {
-    await _p?.setString(
-      'history',
-      jsonEncode(history.map((e) => e.toJson()).toList()),
-    );
+  Future<void> recordWatchedEpisode({required Anime anime, required int episode, required Duration watchedDuration}) async {
+    final minutes = watchedDuration.inMinutes;
+    if (episode < 1 || minutes < 1) return;
+    final id = currentUserId;
+    if (id == null) return;
+    final now = DateTime.now();
+    await OxyyBackend.client.from('oxyy_watch_history').insert({
+      'user_id': id, 'anime_id': anime.id, 'title': anime.title,
+      'episode_number': episode, 'watched_minutes': minutes, 'watched_at': now.toUtc().toIso8601String(),
+      'completed': true,
+    });
+    history = [WatchEntry(animeId: anime.id, title: anime.title, genre: anime.genre, studio: anime.studio, minutes: minutes, episode: episode, watchedAt: now), ...history];
+    notifyListeners();
   }
 
   Future<void> clearHistory() async {
-    history = [];
-    notifyListeners();
-    await _persistHistory();
+    final id = currentUserId;
+    if (id != null) await OxyyBackend.client.from('oxyy_watch_history').delete().eq('user_id', id);
+    history = []; notifyListeners();
   }
-
-  bool isPending(String title) =>
-      watchlist.any((e) => e.toLowerCase() == title.toLowerCase());
-
-  Future<void> toggleWatchlist(String title) async {
-    final lower = title.toLowerCase();
-    if (watchlist.any((e) => e.toLowerCase() == lower)) {
-      watchlist = watchlist.where((e) => e.toLowerCase() != lower).toList();
+  bool isPending(String title) => watchlist.any((e) => e.toLowerCase() == title.toLowerCase());
+  Future<void> toggleWatchlist(String title, {String? animeId, String? posterUrl, String? animeUrl}) async {
+    final id = currentUserId;
+    if (id == null) throw AuthException('Inicia sesión para guardar tu lista.');
+    final key = animeId ?? title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-');
+    final existing = watchlist.any((e) => e.toLowerCase() == title.toLowerCase());
+    if (existing) {
+      await OxyyBackend.client.from('oxyy_watchlist').delete().eq('user_id', id).eq('title', title);
+      watchlist.removeWhere((e) => e.toLowerCase() == title.toLowerCase());
     } else {
-      watchlist = [...watchlist, title];
+      await OxyyBackend.client.from('oxyy_watchlist').insert({'user_id': id, 'anime_id': key, 'title': title, 'poster_url': posterUrl, 'anime_url': animeUrl});
+      watchlist.add(title);
     }
     notifyListeners();
-    await _p?.setStringList('watchlist', watchlist);
   }
 
+  Future<List<Map<String, dynamic>>> searchUsers(String query) async {
+    if (currentUserId == null) return [];
+    final q = query.trim().replaceAll(',', '');
+    if (q.length < 2) return [];
+    return await OxyyBackend.client.from('oxyy_profiles').select('id,username,display_name,avatar_url,banner_url').ilike('username', '%$q%').neq('id', currentUserId!).limit(20);
+  }
+  Future<void> sendFriendRequest(String targetId) async {
+    final id = currentUserId; if (id == null || id == targetId) return;
+    await OxyyBackend.client.from('oxyy_friend_requests').insert({'from_user_id': id, 'to_user_id': targetId});
+    await refreshSocial();
+  }
+  Future<void> respondFriendRequest(String requestId, bool accept) async {
+    await OxyyBackend.client.from('oxyy_friend_requests').update({'status': accept ? 'accepted' : 'rejected'}).eq('id', requestId);
+    await refreshSocial();
+  }
+  Future<void> refreshSocial() async {
+    final id = currentUserId; if (id == null) return;
+    final db = OxyyBackend.client;
+    final requests = await db.from('oxyy_friend_requests').select('id,from_user_id,created_at').eq('to_user_id', id).eq('status', 'pending').order('created_at', ascending: false);
+    incomingRequests = List<Map<String, dynamic>>.from(requests);
+    if (incomingRequests.isNotEmpty) {
+      final senderIds = incomingRequests.map((e) => e['from_user_id'].toString()).toList();
+      final senders = await db.from('oxyy_profiles').select('id,username,display_name,avatar_url').inFilter('id', senderIds);
+      final byId = {for (final row in senders) row['id'].toString(): row};
+      incomingRequests = incomingRequests.map((r) => {...r, 'sender': byId[r['from_user_id'].toString()]}).toList();
+    }
+    final links = await db.from('oxyy_friendships').select('user_low_id,user_high_id').or('user_low_id.eq.$id,user_high_id.eq.$id');
+    final friendIds = links.map<String>((e) => e['user_low_id'] == id ? e['user_high_id'].toString() : e['user_low_id'].toString()).toList();
+    if (friendIds.isEmpty) { friends = []; notifyListeners(); return; }
+    final profiles = await db.from('oxyy_profiles').select('id,username,display_name,avatar_url').inFilter('id', friendIds);
+    friends = List<Map<String, dynamic>>.from(profiles);
+    notifyListeners();
+  }
 
   Future<void> logout() async {
-    for (final k in [
-      'registered',
-      'username',
-      'nickname',
-      'email',
-      'banner',
-      'avatar',
-      'history',
-      'watchlist',
-    ]) {
-      await _p?.remove(k);
-    }
-    registered = false;
-    username = nickname = email = '';
-    bannerIndex = 0;
-    avatarIndex = 0;
-    history = [];
-    watchlist = [];
+    await OxyyBackend.client.auth.signOut();
+    registered = false; username = nickname = email = ''; avatarUrl = bannerUrl = null;
+    history = []; watchlist = []; favorites = {}; friends = []; incomingRequests = [];
     notifyListeners();
   }
 }
 
 class AppScope extends InheritedNotifier<AppState> {
-  const AppScope({super.key, required AppState state, required super.child})
-      : super(notifier: state);
-
-  static AppState of(BuildContext context) =>
-      context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+  const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
+  static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
 }
