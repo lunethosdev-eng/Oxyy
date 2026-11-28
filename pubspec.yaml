@@ -1,0 +1,4 @@
+dependencies:
+  flutter:
+    sdk: flutter
+  better_player: ^0.0.84 # Un reproductor excelente basado en ExoPlayer que maneja subtítulos y audios automáticamente
