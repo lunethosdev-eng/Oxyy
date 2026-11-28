@@ -39,6 +39,7 @@ Future<void> showSourcePicker(
   String? pageUrl,
   String? posterUrl,
   String? episodeLabel,
+  String? searchQuery,
   VoidCallback? onNextEpisode,
   String? nextEpisodeLabel,
 }) {
@@ -52,6 +53,7 @@ Future<void> showSourcePicker(
       pageUrl: pageUrl,
       posterUrl: posterUrl,
       episodeLabel: episodeLabel,
+      searchQuery: searchQuery,
       onNextEpisode: onNextEpisode,
       nextEpisodeLabel: nextEpisodeLabel,
     ),
@@ -64,6 +66,7 @@ class _SourcePickerSheet extends StatefulWidget {
     this.pageUrl,
     this.posterUrl,
     this.episodeLabel,
+    this.searchQuery,
     this.onNextEpisode,
     this.nextEpisodeLabel,
   });
@@ -72,6 +75,7 @@ class _SourcePickerSheet extends StatefulWidget {
   final String? pageUrl;
   final String? posterUrl;
   final String? episodeLabel;
+  final String? searchQuery;
   final VoidCallback? onNextEpisode;
   final String? nextEpisodeLabel;
 
@@ -109,7 +113,7 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
     });
     try {
       final batch = await ProviderRegistry.instance.extractForTitle(
-        widget.title,
+        widget.searchQuery ?? widget.title,
         pageUrl: widget.pageUrl,
         onEvent: (event) {
           if (!mounted) return;
