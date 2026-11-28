@@ -90,10 +90,9 @@ class PartyService {
       .onPresenceSync((_) {
         final state = channel.presenceState();
         final online = <Map<String, dynamic>>[];
-        for (final entries in state.values) {
-          for (final entry in entries) {
-            final dynamic payload = entry;
-            try { online.add(Map<String, dynamic>.from(payload.payload as Map)); } catch (_) {}
+        for (final clientState in state) {
+          for (final presence in clientState.presences) {
+            online.add(Map<String, dynamic>.from(presence.payload));
           }
         }
         onPresence(online);
