@@ -115,9 +115,16 @@ class _Cover extends StatelessWidget {
   Widget build(BuildContext context) {
     final cover = anime.cover;
     if (cover != null && cover.isNotEmpty) {
-      return Image.asset(
+      return Image.network(
         cover,
         fit: BoxFit.cover,
+        headers: const {'Accept': 'image/avif,image/webp,image/*,*/*;q=0.8'},
+        loadingBuilder: (context, child, progress) => progress == null
+            ? child
+            : DecoratedBox(
+                decoration: BoxDecoration(color: OxyyColors.surfaceHigh),
+                child: const Center(child: CupertinoActivityIndicator()),
+              ),
         errorBuilder: (_, __, ___) => _fallback(),
       );
     }
