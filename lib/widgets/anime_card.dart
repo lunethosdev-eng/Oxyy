@@ -13,14 +13,12 @@ class AnimeCard extends StatelessWidget {
     this.width = 132,
     this.onTap,
     this.onLongPress,
-    this.showProgress = false,
   });
 
   final Anime anime;
   final double width;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
-  final bool showProgress;
 
   @override
   Widget build(BuildContext context) {
@@ -74,13 +72,6 @@ class AnimeCard extends StatelessWidget {
                       top: 8,
                       child: _Pill(text: anime.genre.isEmpty ? 'Anime' : anime.genre),
                     ),
-                    if (showProgress && anime.progress > 0)
-                      Positioned(
-                        left: 8,
-                        right: 8,
-                        bottom: 8,
-                        child: _Progress(value: anime.progress),
-                      ),
                   ],
                 ),
               ),
@@ -97,7 +88,7 @@ class AnimeCard extends StatelessWidget {
                 color: OxyyColors.textPrimary,
               ),
             ),
-            if (showProgress && anime.episodeLabel.isNotEmpty) ...[
+            if (anime.episodeLabel.isNotEmpty) ...[
               const SizedBox(height: 2),
               Text(
                 anime.episodeLabel,
@@ -187,32 +178,3 @@ class _Pill extends StatelessWidget {
   }
 }
 
-class _Progress extends StatelessWidget {
-  const _Progress({required this.value});
-  final double value;
-
-  @override
-  Widget build(BuildContext context) {
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: SizedBox(
-        height: 4,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            const ColoredBox(color: Color(0x66FFFFFF)),
-            FractionallySizedBox(
-              alignment: Alignment.centerLeft,
-              widthFactor: value.clamp(0.0, 1.0),
-              child: const DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(colors: OxyyColors.gradientHot),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
