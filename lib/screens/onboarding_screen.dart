@@ -95,13 +95,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     finally { if (mounted) setState(() => _saving = false); }
   }
 
-  Widget _wordmark() => Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          oxText('oxyy', size: 52, weight: FontWeight.w900, letterSpacing: -2),
-          oxText('.', size: 52, weight: FontWeight.w900, color: OxyyColors.accent),
-        ],
+  Widget _wordmark() => Image.asset(
+        'assets/branding/oxyy-logo.png',
+        width: 156,
+        height: 156,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.high,
       );
 
   Widget _field(
