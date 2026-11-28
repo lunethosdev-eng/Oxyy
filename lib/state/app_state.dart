@@ -66,7 +66,7 @@ class AppState extends ChangeNotifier {
     });
     _p = await SharedPreferences.getInstance();
     liquidEnabled = _p!.getBool('liquid') ?? true;
-    glassEnabled = _p!.getBool('glass') ?? true;
+    glassEnabled = liquidEnabled;
     reduceMotion = _p!.getBool('reduceMotion') ?? false;
     bannerIndex = _p!.getInt('banner') ?? 0;
     avatarIndex = _p!.getInt('avatar') ?? 0;
@@ -89,15 +89,16 @@ class AppState extends ChangeNotifier {
 
   void _startPresence() {
     if (_presenceChannel != null || currentUserId == null) return;
-    late final RealtimeChannel channel;
-    channel = OxyyBackend.client.channel('oxyy:online')
+    final channel = OxyyBackend.client.channel('oxyy:online')
       .onPresenceSync((_) {
         final ids = <String>{};
-        for (final clientState in channel.presenceState()) {
-          for (final presence in clientState.presences) {
-            final payload = presence.payload;
-            final userId = payload['user_id'];
-            if (userId != null) ids.add(userId.toString());
+        for (final entries in channel.presenceState().values) {
+          for (final item in entries) {
+            try {
+              final dynamic presence = item;
+              final payload = presence.payload;
+              if (payload is Map && payload['user_id'] != null) ids.add(payload['user_id'].toString());
+            } catch (_) {}
           }
         }
         onlineUserIds = ids;
@@ -135,8 +136,21 @@ class AppState extends ChangeNotifier {
       email = user.email ?? '';
       avatarUrl = profile?['avatar_url']?.toString();
       bannerUrl = profile?['banner_url']?.toString();
+      final remoteAvatarIndex = avatarUrl == null ? -1 : kAvatars.indexOf(avatarUrl!);
+      final remoteBannerIndex = bannerUrl == null ? -1 : kBanners.indexOf(bannerUrl!);
+      if (remoteAvatarIndex >= 0) { avatarIndex = remoteAvatarIndex; await _p?.setInt('avatar', avatarIndex); }
+      if (remoteBannerIndex >= 0) { bannerIndex = remoteBannerIndex; await _p?.setInt('banner', bannerIndex); }
       if (profile == null) {
         await db.from('oxyy_profiles').upsert({'id': user.id, 'username': username, 'display_name': nickname});
+      }
+      // Si el perfil aún no tiene imágenes, sincroniza la selección local del onboarding.
+      final profileImages = <String, dynamic>{};
+      if (avatarUrl == null || avatarUrl!.isEmpty) profileImages['avatar_url'] = avatarAsset;
+      if (bannerUrl == null || bannerUrl!.isEmpty) profileImages['banner_url'] = bannerAsset;
+      if (profileImages.isNotEmpty) {
+        await db.from('oxyy_profiles').update(profileImages).eq('id', user.id);
+        if (profileImages.containsKey('avatar_url')) avatarUrl = profileImages['avatar_url']?.toString();
+        if (profileImages.containsKey('banner_url')) bannerUrl = profileImages['banner_url']?.toString();
       }
       final favRows = await db.from('oxyy_favorites').select('anime_id').eq('user_id', user.id);
       favorites = favRows.map((e) => e['anime_id'].toString()).toSet();
@@ -174,7 +188,7 @@ class AppState extends ChangeNotifier {
 
   String _friendlyError(Object e) => e is AuthException || e is PostgrestException ? e.toString() : 'No se pudo sincronizar con Supabase: $e';
 
-  Future<void> setLiquid(bool v) async { liquidEnabled = v; notifyListeners(); await _p?.setBool('liquid', v); }
+  Future<void> setLiquid(bool v) async { liquidEnabled = v; glassEnabled = v; notifyListeners(); await _p?.setBool('liquid', v); await _p?.setBool('glass', v); }
   Future<void> setGlass(bool v) async { glassEnabled = v; notifyListeners(); await _p?.setBool('glass', v); }
   Future<void> setReduceMotion(bool v) async { reduceMotion = v; notifyListeners(); await _p?.setBool('reduceMotion', v); }
 
@@ -188,6 +202,7 @@ class AppState extends ChangeNotifier {
       throw const AuthException('Revisa tu correo para confirmar la cuenta y después inicia sesión.');
     }
     await _ensureOwnProfile(normalized, nickname.trim());
+    await OxyyBackend.client.from('oxyy_profiles').update({'avatar_url': avatarUrl ?? avatarAsset, 'banner_url': bannerUrl ?? bannerAsset}).eq('id', response.user!.id);
     registered = true;
     await _loadRemoteAccount();
   }
@@ -244,9 +259,22 @@ class AppState extends ChangeNotifier {
 
   Future<void> cycleBanner() async {
     bannerIndex = (bannerIndex + 1) % kBanners.length;
-    notifyListeners(); await _p?.setInt('banner', bannerIndex);
+    bannerUrl = null;
+    notifyListeners();
+    await _p?.setInt('banner', bannerIndex);
+    final id = currentUserId;
+    if (id != null) await OxyyBackend.client.from('oxyy_profiles').update({'banner_url': kBanners[bannerIndex]}).eq('id', id);
   }
-  Future<void> setAvatar(int i) async { avatarIndex = i % kAvatars.length; notifyListeners(); await _p?.setInt('avatar', avatarIndex); }
+  Future<void> setBanner(int i) async {
+    bannerIndex = i % kBanners.length; bannerUrl = kBanners[bannerIndex]; notifyListeners();
+    await _p?.setInt('banner', bannerIndex);
+    final id = currentUserId; if (id != null) await OxyyBackend.client.from('oxyy_profiles').update({'banner_url': bannerUrl}).eq('id', id);
+  }
+  Future<void> setAvatar(int i) async {
+    avatarIndex = i % kAvatars.length; avatarUrl = kAvatars[avatarIndex]; notifyListeners();
+    await _p?.setInt('avatar', avatarIndex);
+    final id = currentUserId; if (id != null) await OxyyBackend.client.from('oxyy_profiles').update({'avatar_url': avatarUrl}).eq('id', id);
+  }
   String get avatarAsset => kAvatars[avatarIndex % kAvatars.length];
   String get bannerAsset => kBanners[bannerIndex % kBanners.length];
   String get displayName => nickname.isNotEmpty ? nickname : username;
