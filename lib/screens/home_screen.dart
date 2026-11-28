@@ -201,18 +201,12 @@ class _Hero extends StatelessWidget {
                   const SizedBox(height: 8),
                   Row(
                     children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.end,
-                        children: [
-                          oxText('oxyy',
-                              size: 26,
-                              weight: FontWeight.w900,
-                              letterSpacing: -1),
-                          oxText('.',
-                              size: 26,
-                              weight: FontWeight.w900,
-                              color: OxyyColors.accent),
-                        ],
+                      Image.asset(
+                        'assets/branding/oxyy-logo.png',
+                        width: 42,
+                        height: 42,
+                        fit: BoxFit.contain,
+                        filterQuality: FilterQuality.high,
                       ),
                       const Spacer(),
                       // El avatar del header se desvanece cuando la nav
