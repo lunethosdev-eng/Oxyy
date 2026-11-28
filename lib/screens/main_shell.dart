@@ -55,13 +55,22 @@ class _MainShellState extends State<MainShell>
         anime: anime,
         onOpenRelated: _open,
         onPlayEpisode: (episode) {
+          final app = AppScope.of(context);
+          final resumeAt = app.resumePosition(anime.id, episode.number);
           showSourcePicker(
             context,
             title: anime.title,
             posterUrl: anime.cover,
             episodeLabel: 'Episodio ${episode.number} · ${episode.title}',
             searchQuery: '${anime.title} episodio ${episode.number}',
-            onCompleted: (duration) => AppScope.of(context).recordWatchedEpisode(anime: anime, episode: episode.number, watchedDuration: duration),
+            animeId: anime.id,
+            episodeNumber: episode.number,
+            resumeAt: resumeAt,
+            initialWatched: app.watchedDuration(anime.id, episode.number),
+            onProgress: (sessionId, position, duration, watchedDelta, completed) => app.savePlayback(
+              sessionId: sessionId, anime: anime, episode: episode.number,
+              position: position, duration: duration, watchedDelta: watchedDelta, completed: completed,
+            ),
           );
         },
       ),
