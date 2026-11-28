@@ -6,6 +6,8 @@ import 'package:flutter/services.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../engine/oxyy_backend.dart';
+import '../data/models.dart';
+import '../state/app_state.dart';
 import '../engine/party_service.dart';
 import '../theme/oxyy_colors.dart';
 import '../ui/source_picker.dart';
@@ -111,7 +113,16 @@ class _PartyRoomScreenState extends State<PartyRoomScreen> {
         CupertinoButton(padding: EdgeInsets.zero, onPressed: () async { await Clipboard.setData(ClipboardData(text: code)); if (mounted) showCupertinoDialog<void>(context: context, builder: (_) => CupertinoAlertDialog(title: const Text('Código copiado'), content: Text(code), actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(context), child: const Text('OK'))])); }, child: const Icon(CupertinoIcons.doc_on_doc, color: OxyyColors.accentSoft)),
         CupertinoButton(padding: EdgeInsets.zero, onPressed: _leave, child: const Icon(CupertinoIcons.xmark, color: OxyyColors.textSecondary)),
       ])),
-      if (!ended) Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: LiquidButton(expand: true, onPressed: () => showSourcePicker(context, title: title, posterUrl: _room['poster_url']?.toString(), episodeLabel: 'Episodio ${_room['episode_number'] ?? 1}', searchQuery: '$title episodio ${_room['episode_number'] ?? 1}', partyRoomId: _id, partyHost: _isHost), child: const Center(child: Text('Abrir reproductor sincronizado', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700))))),
+      if (!ended) Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: LiquidButton(expand: true, onPressed: () {
+        final episode = (_room['episode_number'] as num?)?.toInt() ?? 1;
+        final rawAnimeId = (_room['anime_id'] ?? '').toString();
+        final malMatch = RegExp(r'^mal:(\d+)$').firstMatch(rawAnimeId);
+        final anime = Anime(title: title, cover: _room['poster_url']?.toString(), malId: malMatch == null ? null : int.tryParse(malMatch.group(1)!));
+        final app = AppScope.of(context);
+        showSourcePicker(context, title: title, posterUrl: _room['poster_url']?.toString(), episodeLabel: 'Episodio $episode', searchQuery: '$title episodio $episode', animeId: rawAnimeId.isEmpty ? anime.id : rawAnimeId, episodeNumber: episode, partyRoomId: _id, partyHost: _isHost,
+          resumeAt: app.resumePosition(rawAnimeId.isEmpty ? anime.id : rawAnimeId, episode), initialWatched: app.watchedDuration(rawAnimeId.isEmpty ? anime.id : rawAnimeId, episode),
+          onProgress: (sessionId, position, duration, watchedDelta, completed) => app.savePlayback(sessionId: sessionId, anime: anime, episode: episode, position: position, duration: duration, watchedDelta: watchedDelta, completed: completed, animeIdOverride: rawAnimeId));
+      }, child: const Center(child: Text('Abrir reproductor sincronizado', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700))))),
       const SizedBox(height: 12),
       SizedBox(height: 76, child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.symmetric(horizontal: 18), children: [for (final p in _participants) _person(p)])),
       if (_error != null) Padding(padding: const EdgeInsets.symmetric(horizontal: 18), child: Text(_error!, style: const TextStyle(color: OxyyColors.danger, fontSize: 10))),
