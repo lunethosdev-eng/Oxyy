@@ -72,18 +72,25 @@ class CatalogSearchService {
     try {
       final last = _lastRequestAt;
       if (last != null) {
-        final wait = 400 - DateTime.now().difference(last).inMilliseconds;
+        final wait = 750 - DateTime.now().difference(last).inMilliseconds;
         if (wait > 0) await Future<void>.delayed(Duration(milliseconds: wait));
       }
       _lastRequestAt = DateTime.now();
       final uri = Uri.parse('${CatalogSearchConfig.apiBase}$path').replace(queryParameters: query);
-      final response = await _client.get(uri, headers: const {
-        'Accept': 'application/json',
-        'User-Agent': 'Oxyy/1.0 (anime catalog client)',
-      }).timeout(const Duration(seconds: 20));
-      if (response.statusCode == 429) {
-        throw const CatalogSearchException('El catálogo está recibiendo demasiadas solicitudes. Espera unos segundos e inténtalo de nuevo.');
+      http.Response response;
+      try {
+        response = await _client.get(uri, headers: const {
+          'Accept': 'application/json',
+          'User-Agent': 'Oxyy/1.0 (anime catalog client)',
+        }).timeout(const Duration(seconds: 35));
+        if (response.statusCode == 429) {
+          await Future<void>.delayed(const Duration(seconds: 2));
+          response = await _client.get(uri, headers: const {'Accept': 'application/json', 'User-Agent': 'Oxyy/1.0'}).timeout(const Duration(seconds: 35));
+        }
+      } on TimeoutException {
+        throw const CatalogSearchException('El catálogo está tardando en responder. Comprueba tu conexión e inténtalo de nuevo.');
       }
+      if (response.statusCode == 429) throw const CatalogSearchException('El catálogo está ocupado. Espera unos segundos e inténtalo de nuevo.');
       if (response.statusCode != 200) {
         throw CatalogSearchException('Catálogo no disponible (HTTP ${response.statusCode}).');
       }
