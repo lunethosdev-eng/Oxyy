@@ -1,7 +1,8 @@
 // OXYY — Onboarding rediseñado (2 pasos) con cristal líquido.
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show Colors;
+import 'package:flutter/material.dart' show Colors, Divider;
 import 'package:flutter/services.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../state/app_state.dart';
 import '../theme/motion.dart';
@@ -70,6 +71,27 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     } finally {
       if (mounted) setState(() => _saving = false);
     }
+  }
+
+  Future<void> _oauth(OAuthProvider provider) async {
+    setState(() { _saving = true; _error = null; });
+    try { await AppScope.of(context).signInWithProvider(provider); }
+    catch (e) { if (mounted) setState(() => _error = e.toString()); }
+    finally { if (mounted) setState(() => _saving = false); }
+  }
+
+  Future<void> _forgotPassword() async {
+    final email = _mail.text.trim();
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      setState(() => _error = 'Escribe primero tu correo para enviarte el enlace.');
+      return;
+    }
+    setState(() { _saving = true; _error = null; });
+    try {
+      await AppScope.of(context).sendPasswordRecovery(email);
+      if (mounted) setState(() => _error = 'Te enviamos un enlace de recuperación. Revisa tu correo.');
+    } catch (e) { if (mounted) setState(() => _error = e.toString()); }
+    finally { if (mounted) setState(() => _saving = false); }
   }
 
   Widget _wordmark() => Row(
@@ -293,6 +315,17 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
             child: Text(_isLogin ? '¿No tienes cuenta? Crear una' : 'Ya tengo una cuenta · Iniciar sesión',
               style: const TextStyle(fontSize: 12.5, color: OxyyColors.accentSoft)),
           )),
+          if (_isLogin) ...[
+            Center(child: CupertinoButton(padding: EdgeInsets.zero, onPressed: _saving ? null : _forgotPassword, child: const Text('¿Olvidaste tu contraseña?', style: TextStyle(fontSize: 12, color: OxyyColors.accentSoft)))),
+            const SizedBox(height: 4),
+            Row(children: [const Expanded(child: Divider(color: OxyyColors.separator)), Padding(padding: const EdgeInsets.symmetric(horizontal: 10), child: Text('o continúa con', style: TextStyle(color: OxyyColors.textSecondary, fontSize: 10))), const Expanded(child: Divider(color: OxyyColors.separator))]),
+            const SizedBox(height: 8),
+            Row(children: [
+              Expanded(child: CupertinoButton(color: OxyyColors.surfaceHigh, padding: const EdgeInsets.symmetric(vertical: 12), onPressed: _saving ? null : () => _oauth(OAuthProvider.google), child: const Text('Google', style: TextStyle(color: OxyyColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w700)))),
+              const SizedBox(width: 10),
+              Expanded(child: CupertinoButton(color: OxyyColors.surfaceHigh, padding: const EdgeInsets.symmetric(vertical: 12), onPressed: _saving ? null : () => _oauth(OAuthProvider.apple), child: const Text('Apple', style: TextStyle(color: OxyyColors.textPrimary, fontSize: 13, fontWeight: FontWeight.w700)))),
+            ]),
+          ],
           const SizedBox(height: 14),
           Center(
             child: CupertinoButton(
