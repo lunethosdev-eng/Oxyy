@@ -40,7 +40,7 @@ class Anime {
   final String status;
 
   /// Identificador estable para listas, historial y matches.
-  String get id => title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-');
+  String get id => malId == null ? title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-') : 'mal:$malId';
 
   Color get tone => _kTones[title.hashCode.abs() % _kTones.length];
 
