@@ -13,6 +13,7 @@
 // ============================================================================
 
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
@@ -20,15 +21,16 @@ import 'package:flutter/material.dart';
 import '../engine/downloader.dart';
 import '../engine/models.dart';
 import '../engine/providers.dart';
+import '../theme/oxyy_colors.dart';
 import 'player_screen.dart';
 
-const Color _bg = Color(0xFF0A0A0C);
-const Color _surface = Color(0xFF141417);
-const Color _surfaceHigh = Color(0xFF1C1C21);
-const Color _accent = Color(0xFFF47521);
-const Color _textPrimary = Color(0xFFF5F5F7);
-const Color _textSecondary = Color(0xFF8E8E93);
-const Color _separator = Color(0xFF26262B);
+// Alias locales para no tocar el cuerpo existente.
+const Color _surface = OxyyColors.surface;
+const Color _surfaceHigh = OxyyColors.surfaceHigh;
+const Color _accent = OxyyColors.accent;
+const Color _textPrimary = OxyyColors.textPrimary;
+const Color _textSecondary = OxyyColors.textSecondary;
+const Color _separator = OxyyColors.separator;
 
 /// Abre el selector de fuentes para [title].
 Future<void> showSourcePicker(
@@ -44,7 +46,7 @@ Future<void> showSourcePicker(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
-    barrierColor: Colors.black.withOpacity(0.62),
+    barrierColor: Colors.black.withOpacity(0.28),
     builder: (_) => _SourcePickerSheet(
       title: title,
       pageUrl: pageUrl,
@@ -223,28 +225,36 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
   @override
   Widget build(BuildContext context) {
     final height = MediaQuery.of(context).size.height;
-    return Container(
-      height: height * 0.88,
-      decoration: const BoxDecoration(
-        color: _bg,
-        borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
-        border: Border(top: BorderSide(color: _separator)),
-      ),
-      child: Column(
-        children: <Widget>[
-          const SizedBox(height: 10),
-          Container(
-            width: 42,
-            height: 4,
-            decoration: BoxDecoration(
-              color: _separator,
-              borderRadius: BorderRadius.circular(2),
+    return ClipRRect(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(38)),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 30, sigmaY: 30),
+        child: Container(
+          height: height * 0.88,
+          decoration: BoxDecoration(
+            color: OxyyColors.surface.withOpacity(0.93),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(38)),
+            border: Border(
+              top: BorderSide(color: Colors.white.withOpacity(0.14)),
             ),
           ),
-          _buildHeader(),
-          const Divider(height: 1, color: _separator),
-          Expanded(child: _buildBody()),
-        ],
+          child: Column(
+            children: <Widget>[
+              const SizedBox(height: 10),
+              Container(
+                width: 38,
+                height: 4.5,
+                decoration: BoxDecoration(
+                  color: Colors.white.withOpacity(0.22),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              ),
+              _buildHeader(),
+              Divider(height: 1, color: Colors.white.withOpacity(0.08)),
+              Expanded(child: _buildBody()),
+            ],
+          ),
+        ),
       ),
     );
   }
