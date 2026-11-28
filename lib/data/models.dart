@@ -18,6 +18,12 @@ class Anime {
     this.url,
     this.studio = '',
     this.episodeLabel = '',
+    this.malId,
+    this.year,
+    this.episodes,
+    this.synopsis = '',
+    this.score,
+    this.status = '',
   });
 
   final String title;
@@ -26,17 +32,38 @@ class Anime {
   final String? url;
   final String studio;
   final String episodeLabel;
+  final int? malId;
+  final int? year;
+  final int? episodes;
+  final String synopsis;
+  final double? score;
+  final String status;
 
   /// Identificador estable para listas, historial y matches.
   String get id => title.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '-');
 
   Color get tone => _kTones[title.hashCode.abs() % _kTones.length];
 
+  factory Anime.fromCatalog(Map<String, dynamic> j) {
+    final images = j['images'] is Map ? j['images'] as Map : const {};
+    final jpg = images['jpg'] is Map ? images['jpg'] as Map : const {};
+    final image = (jpg['large_image_url'] ?? jpg['image_url'] ?? '').toString();
+    final genres = j['genres'] is List ? (j['genres'] as List).whereType<Map>().map((e) => '${e['name'] ?? ''}').where((e) => e.isNotEmpty).take(2).join(' · ') : '';
+    final studios = j['studios'] is List ? (j['studios'] as List).whereType<Map>().map((e) => '${e['name'] ?? ''}').where((e) => e.isNotEmpty).join(', ') : '';
+    return Anime(title: (j['title'] ?? j['title_english'] ?? 'Anime').toString(), genre: genres, cover: image.isEmpty ? null : image, url: j['url']?.toString(), studio: studios, malId: (j['mal_id'] as num?)?.toInt(), year: (j['year'] as num?)?.toInt(), episodes: (j['episodes'] as num?)?.toInt(), synopsis: (j['synopsis'] ?? '').toString(), score: (j['score'] as num?)?.toDouble(), status: (j['status'] ?? '').toString());
+  }
+
   Anime copyWith({
     String? genre,
     String? cover,
     String? url,
     String? episodeLabel,
+    int? malId,
+    int? year,
+    int? episodes,
+    String? synopsis,
+    double? score,
+    String? status,
   }) =>
       Anime(
         title: title,
@@ -45,6 +72,12 @@ class Anime {
         url: url ?? this.url,
         studio: studio,
         episodeLabel: episodeLabel ?? this.episodeLabel,
+        malId: malId ?? this.malId,
+        year: year ?? this.year,
+        episodes: episodes ?? this.episodes,
+        synopsis: synopsis ?? this.synopsis,
+        score: score ?? this.score,
+        status: status ?? this.status,
       );
 }
 
