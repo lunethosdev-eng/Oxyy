@@ -1,4 +1,21 @@
+name: oxyy
+description: Oxyy - la app minimalista para ver anime.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+
 dependencies:
   flutter:
     sdk: flutter
-  better_player: ^0.0.84 # Un reproductor excelente basado en ExoPlayer que maneja subtítulos y audios automáticamente
+  cupertino_icons: ^1.0.8
+  shared_preferences: ^2.3.2
+  http: ^1.2.2
+  html: ^0.15.4
+
+dev_dependencies:
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: false
