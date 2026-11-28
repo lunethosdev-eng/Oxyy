@@ -1,4 +1,6 @@
 // OXYY — estado de app + autenticación y sincronización remota.
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
@@ -11,6 +13,10 @@ class AppState extends ChangeNotifier {
   SharedPreferences? _p;
   bool loaded = false;
   bool syncing = false;
+  bool passwordRecoveryRequired = false;
+  StreamSubscription<AuthState>? _authSubscription;
+  RealtimeChannel? _presenceChannel;
+  Set<String> onlineUserIds = {};
   String? backendError;
 
   bool liquidEnabled = true;
@@ -37,6 +43,24 @@ class AppState extends ChangeNotifier {
   WatchStats get stats => computeStats(history);
 
   Future<void> load() async {
+    _authSubscription ??= OxyyBackend.client.auth.onAuthStateChange.listen((event) async {
+      if (event.event == AuthChangeEvent.passwordRecovery) {
+        passwordRecoveryRequired = true;
+        notifyListeners();
+      }
+      if (event.event == AuthChangeEvent.signedIn && event.session?.user != null) {
+        registered = true;
+        _startPresence();
+        await _loadRemoteAccount();
+      } else if (event.event == AuthChangeEvent.signedOut) {
+        _stopPresence();
+        registered = false;
+        username = nickname = email = '';
+        avatarUrl = bannerUrl = null;
+        history = []; watchlist = []; favorites = {}; friends = []; incomingRequests = [];
+        notifyListeners();
+      }
+    });
     _p = await SharedPreferences.getInstance();
     liquidEnabled = _p!.getBool('liquid') ?? true;
     glassEnabled = _p!.getBool('glass') ?? true;
@@ -46,6 +70,7 @@ class AppState extends ChangeNotifier {
     // Las credenciales y el estado de sesión nunca se guardan en preferencias.
     registered = OxyyBackend.user != null;
     if (registered) {
+      _startPresence();
       await _loadRemoteAccount();
     } else {
       username = nickname = email = '';
@@ -56,6 +81,42 @@ class AppState extends ChangeNotifier {
     }
     loaded = true;
     notifyListeners();
+  }
+
+  void _startPresence() {
+    if (_presenceChannel != null || currentUserId == null) return;
+    final channel = OxyyBackend.client.channel('oxyy:online')
+      .onPresenceSync((_) {
+        final ids = <String>{};
+        for (final entries in channel.presenceState().values) {
+          for (final item in entries) {
+            try {
+              final dynamic presence = item;
+              final payload = presence.payload;
+              if (payload is Map && payload['user_id'] != null) ids.add(payload['user_id'].toString());
+            } catch (_) {}
+          }
+        }
+        onlineUserIds = ids;
+        notifyListeners();
+      })
+      .subscribe((status, error) async {
+        if (status == RealtimeSubscribeStatus.subscribed) {
+          await channel.track({
+            'user_id': currentUserId,
+            'username': username.isNotEmpty ? username : (OxyyBackend.user?.userMetadata?['oxyy_username'] ?? OxyyBackend.user?.email?.split('@').first ?? 'usuario'),
+            'online_at': DateTime.now().toUtc().toIso8601String(),
+          });
+        }
+      });
+    _presenceChannel = channel;
+  }
+
+  void _stopPresence() {
+    final channel = _presenceChannel;
+    _presenceChannel = null;
+    onlineUserIds = {};
+    if (channel != null) OxyyBackend.client.removeChannel(channel);
   }
 
   Future<void> _loadRemoteAccount() async {
@@ -113,6 +174,27 @@ class AppState extends ChangeNotifier {
     await _ensureOwnProfile(normalized, nickname.trim());
     registered = true;
     await _loadRemoteAccount();
+  }
+
+  Future<void> signInWithProvider(OAuthProvider provider) async {
+    await OxyyBackend.client.auth.signInWithOAuth(
+      provider,
+      redirectTo: 'io.supabase.oxyy://login-callback/',
+    );
+  }
+
+  Future<void> sendPasswordRecovery(String targetEmail) async {
+    await OxyyBackend.client.auth.resetPasswordForEmail(
+      targetEmail.trim(),
+      redirectTo: 'io.supabase.oxyy://reset-callback/',
+    );
+  }
+
+  Future<void> updatePassword(String newPassword) async {
+    if (newPassword.length < 8) throw const AuthException('La contraseña debe tener al menos 8 caracteres.');
+    await OxyyBackend.client.auth.updateUser(UserAttributes(password: newPassword));
+    passwordRecoveryRequired = false;
+    notifyListeners();
   }
 
   Future<void> signIn({required String email, required String password}) async {
@@ -241,6 +323,13 @@ class AppState extends ChangeNotifier {
     registered = false; username = nickname = email = ''; avatarUrl = bannerUrl = null;
     history = []; watchlist = []; favorites = {}; friends = []; incomingRequests = [];
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _authSubscription?.cancel();
+    _stopPresence();
+    super.dispose();
   }
 }
 
