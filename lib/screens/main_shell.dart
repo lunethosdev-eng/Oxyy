@@ -1,7 +1,7 @@
 // OXYY — Shell principal.
 // ----------------------------------------------------------------------------
 //  · Mantiene el índice de pestaña y el colapso de la nav (ShellState).
-//  · Apila las 5 secciones con un cross-fade corto + un leve desplazamiento
+//  · Apila las 4 secciones con un cross-fade corto + un leve desplazamiento
 //    vertical (nunca cambia el árbol, así se conserva el scroll de cada una).
 //  · La nav flotante es una píldora de Liquid Glass a 18 px sobre el safe area.
 // ----------------------------------------------------------------------------
@@ -11,13 +11,12 @@ import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/shell_state.dart';
 import '../theme/oxyy_colors.dart';
-import '../ui/downloads_screen.dart';
 import '../ui/source_picker.dart';
 import '../widgets/glass_nav_bar.dart';
 import 'anime_detail_screen.dart';
 import 'home_screen.dart';
-import 'party_screen.dart';
 import 'profile_screen.dart';
+import 'browse_screen.dart';
 import 'search_screen.dart';
 
 class MainShell extends StatefulWidget {
@@ -148,9 +147,8 @@ class _MainShellState extends State<MainShell>
       index: _shell.index,
       children: <Widget>[
         HomeScreen(onOpenAnime: _open),
+        BrowseScreen(onOpenAnime: _open),
         SearchScreen(onOpenAnime: _open),
-        const PartyScreen(),
-        const DownloadsScreen(),
         const ProfileScreen(),
       ],
     );
