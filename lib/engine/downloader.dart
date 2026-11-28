@@ -125,6 +125,8 @@ class DownloadTask {
 
   bool get usesSegments => segmentsTotal > 0;
 
+  bool get hasLocalFile => filePath != null && filePath!.isNotEmpty;
+
   double get progress {
     if (status == DownloadStatus.completed) return 1;
     if (usesSegments) {
@@ -307,13 +309,24 @@ class DownloadManager extends ChangeNotifier {
       _tasks.where((t) => t.status.isActive).toList(growable: false);
   List<DownloadTask> get completedTasks =>
       _tasks.where((t) => t.status == DownloadStatus.completed).toList(growable: false);
+  List<DownloadTask> get playableTasks =>
+      completedTasks.where((t) => t.hasLocalFile).toList(growable: false);
+
+  static bool canDownload(StreamVariant variant) {
+    if (variant.isLive || variant.url.isEmpty) return false;
+    final uri = Uri.tryParse(variant.url);
+    if (uri == null || uri.scheme == 'file') return false;
+    final protocol = variant.protocol == StreamProtocol.unknown
+        ? StreamProtocol.fromUrl(variant.url)
+        : variant.protocol;
+    return protocol == StreamProtocol.mp4 || protocol == StreamProtocol.hls;
+  }
   int get activeCount => activeTasks.length;
 
   Directory? get root => _root;
 
   Future<void> init({String? rootOverride}) async {
     if (_initialized) return;
-    _initialized = true;
     if (rootOverride != null) {
       _root = Directory(rootOverride);
     } else {
@@ -322,6 +335,8 @@ class DownloadManager extends ChangeNotifier {
     }
     await _root!.create(recursive: true);
     await _load();
+    await _validateCompletedFiles();
+    _initialized = true;
     // Reanudar automáticamente la cola.
     unawaited(_pump());
   }
@@ -335,6 +350,12 @@ class DownloadManager extends ChangeNotifier {
     String? animeId,
     int? episodeNumber,
   }) {
+    if (!_initialized) {
+      throw StateError('DownloadManager debe inicializarse antes de encolar descargas');
+    }
+    if (!canDownload(variant)) {
+      throw UnsupportedError('Esta fuente no permite descarga local (solo MP4 y HLS VOD)');
+    }
     final existing = _tasks.where(
       (t) =>
           t.variant.url == variant.url &&
@@ -415,10 +436,42 @@ class DownloadManager extends ChangeNotifier {
 
   void retry(String id) => resume(id);
 
-  void clearCompleted() {
+  Future<void> clearCompleted() async {
+    final completed = _tasks.where((t) => t.status == DownloadStatus.completed).toList();
     _tasks.removeWhere((t) => t.status == DownloadStatus.completed);
     notifyListeners();
     _scheduleSave();
+    for (final task in completed) {
+      await _deleteQuietly(task.filePath);
+    }
+  }
+
+  Future<bool> fileAvailable(DownloadTask task) async {
+    final path = task.filePath;
+    if (task.status != DownloadStatus.completed || path == null || path.isEmpty) return false;
+    try {
+      final file = File(path);
+      return await file.exists() && await file.length() > 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<void> _validateCompletedFiles() async {
+    var changed = false;
+    for (final task in _tasks.where((t) => t.status == DownloadStatus.completed)) {
+      if (!await fileAvailable(task)) {
+        task.status = DownloadStatus.failed;
+        task.error = 'El archivo descargado ya no está disponible. Vuelve a descargarlo.';
+        task.filePath = null;
+        task.updatedAt = DateTime.now();
+        changed = true;
+      }
+    }
+    if (changed) {
+      notifyListeners();
+      _scheduleSave();
+    }
   }
 
   DownloadTask? byId(String id) => _byId(id);
@@ -483,6 +536,10 @@ class DownloadManager extends ChangeNotifier {
 
       final finalPath = await _finalize(task, dir, outputBase, isHls, meter);
 
+      final finalFile = File(finalPath);
+      if (!await finalFile.exists() || await finalFile.length() <= 0) {
+        throw StateError('La descarga terminó sin generar un archivo reproducible');
+      }
       task.filePath = finalPath;
       task.status = DownloadStatus.completed;
       task.completedAt = DateTime.now();
@@ -939,7 +996,7 @@ class DownloadManager extends ChangeNotifier {
     final baseName = _sanitizeFileName(
       '${task.title} [${task.variant.qualityLabel}] [${task.variant.audio.label}]',
     );
-    final outputBase = '${_root!.path}/Oxyy/$baseName';
+    final outputBase = '${_root!.path}/Oxyy/${baseName}_${task.id.replaceAll(RegExp(r'[^a-zA-Z0-9_-]'), '')}';
     await Directory('${_root!.path}/Oxyy').create(recursive: true);
 
     if (!isHls) {
