@@ -239,7 +239,7 @@ class ProfileScreen extends StatelessWidget {
                 color: OxyyColors.surfaceHigh,
                 onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const SettingsScreen())),
                 child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(CupertinoIcons.gearshape, size: 17, color: OxyyColors.textPrimary),
+                  Icon(CupertinoIcons.settings, size: 17, color: OxyyColors.textPrimary),
                   SizedBox(width: 9),
                   Text('Ajustes', style: TextStyle(color: OxyyColors.textPrimary, fontWeight: FontWeight.w700)),
                   Spacer(),
