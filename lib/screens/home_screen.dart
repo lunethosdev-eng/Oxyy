@@ -4,7 +4,6 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart' show Colors;
 
 import '../data/catalog.dart';
-import '../engine/catalog_search.dart';
 import '../data/models.dart';
 import '../state/app_state.dart';
 import '../state/shell_state.dart';
@@ -108,9 +107,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                   const SizedBox(height: 7),
                   Text(
-                    CatalogSearchConfig.isConfigured
-                        ? 'Busca un título para consultar el catálogo conectado.'
-                        : 'Conecta un catálogo para mostrar títulos y tendencias reales. Mientras tanto, puedes configurar tus preferencias.',
+                    'Busca un título para consultar el catálogo real de anime.',
                     style: const TextStyle(
                         fontSize: 12, height: 1.45,
                         color: OxyyColors.textSecondary),
