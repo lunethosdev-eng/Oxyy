@@ -34,6 +34,9 @@ class AppState extends ChangeNotifier {
   int bannerIndex = 0;
   int avatarIndex = 0;
   List<WatchEntry> history = [];
+  final Map<String, Map<String, dynamic>> playbackProgress = {};
+  int get totalPlaybackMinutes => history.fold<int>(0, (sum, e) => sum + e.minutes);
+  String _progressKey(String animeId, int episode) => '$animeId::$episode';
   List<String> watchlist = [];
   Set<String> favorites = {};
   List<Map<String, dynamic>> friends = [];
@@ -57,7 +60,7 @@ class AppState extends ChangeNotifier {
         registered = false;
         username = nickname = email = '';
         avatarUrl = bannerUrl = null;
-        history = []; watchlist = []; favorites = {}; friends = []; incomingRequests = [];
+        history = []; playbackProgress.clear(); watchlist = []; favorites = {}; friends = []; incomingRequests = [];
         notifyListeners();
       }
     });
@@ -78,6 +81,7 @@ class AppState extends ChangeNotifier {
       watchlist = [];
       favorites = {};
       history = [];
+      playbackProgress.clear();
     }
     loaded = true;
     notifyListeners();
@@ -140,12 +144,25 @@ class AppState extends ChangeNotifier {
       final listRows = await db.from('oxyy_watchlist').select('title').eq('user_id', user.id).order('created_at');
       watchlist = listRows.map((e) => e['title'].toString()).toList();
       final historyRows = await db.from('oxyy_watch_history').select().eq('user_id', user.id).order('watched_at', ascending: false).limit(500);
-      history = historyRows.map((e) => WatchEntry(
+      final sessionRows = await db.from('oxyy_playback_sessions').select().eq('user_id', user.id).order('updated_at', ascending: false).limit(500);
+      final progressRows = await db.from('oxyy_playback_progress').select().eq('user_id', user.id);
+      playbackProgress.clear();
+      for (final row in progressRows) { playbackProgress[_progressKey(row['anime_id'].toString(), (row['episode_number'] as num).toInt())] = Map<String, dynamic>.from(row); }
+      history = [...historyRows.map((e) => WatchEntry(
         animeId: e['anime_id'].toString(), title: e['title'].toString(), genre: 'General', studio: '',
         minutes: (e['watched_minutes'] as num?)?.toInt() ?? 0,
         episode: (e['episode_number'] as num?)?.toInt() ?? 1,
+        completed: e['completed'] == true,
         watchedAt: DateTime.tryParse(e['watched_at'].toString()) ?? DateTime.fromMillisecondsSinceEpoch(0),
-      )).toList();
+      )), ...sessionRows.map((e) => WatchEntry(
+        animeId: e['anime_id'].toString(), title: e['title'].toString(), genre: 'General', studio: '',
+        minutes: ((e['watched_seconds'] as num?)?.toInt() ?? 0) ~/ 60,
+        watchedSeconds: (e['watched_seconds'] as num?)?.toInt() ?? 0,
+        sessionId: e['session_id']?.toString(),
+        completed: e['completed'] == true,
+        episode: (e['episode_number'] as num?)?.toInt() ?? 1,
+        watchedAt: DateTime.tryParse((e['updated_at'] ?? e['started_at']).toString()) ?? DateTime.fromMillisecondsSinceEpoch(0),
+      ))].where((e) => (e.watchedSeconds ?? (e.minutes * 60)) > 0).toList()..sort((a,b) => b.watchedAt.compareTo(a.watchedAt));
       await refreshSocial();
       backendError = null;
     } catch (e) {
@@ -248,25 +265,68 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> recordWatchedEpisode({required Anime anime, required int episode, required Duration watchedDuration}) async {
-    final minutes = watchedDuration.inMinutes;
-    if (episode < 1 || minutes < 1) return;
+  Duration watchedDuration(String animeId, int episode) {
+    final row = playbackProgress[_progressKey(animeId, episode)];
+    return Duration(seconds: (row?['watched_seconds'] as num?)?.toInt() ?? 0);
+  }
+
+  Duration resumePosition(String animeId, int episode) {
+    final row = playbackProgress[_progressKey(animeId, episode)];
+    final position = (row?['position_ms'] as num?)?.toInt() ?? 0;
+    final duration = (row?['duration_ms'] as num?)?.toInt() ?? 0;
+    if (position <= 0 || (duration > 0 && position >= duration - 15000) || row?['completed'] == true) return Duration.zero;
+    return Duration(milliseconds: position);
+  }
+
+  Future<void> savePlayback({
+    required String sessionId, required Anime anime, required int episode,
+    required Duration position, required Duration duration,
+    required Duration watchedDelta, required bool completed, String? animeIdOverride,
+  }) async {
     final id = currentUserId;
-    if (id == null) return;
-    final now = DateTime.now();
-    await OxyyBackend.client.from('oxyy_watch_history').insert({
-      'user_id': id, 'anime_id': anime.id, 'title': anime.title,
-      'episode_number': episode, 'watched_minutes': minutes, 'watched_at': now.toUtc().toIso8601String(),
-      'completed': true,
-    });
-    history = [WatchEntry(animeId: anime.id, title: anime.title, genre: anime.genre, studio: anime.studio, minutes: minutes, episode: episode, watchedAt: now), ...history];
+    if (id == null || episode < 1) return;
+    final deltaSeconds = watchedDelta.inSeconds;
+    if (deltaSeconds <= 0 && !completed) return;
+    final animeId = (animeIdOverride == null || animeIdOverride.isEmpty) ? anime.id : animeIdOverride;
+    final now = DateTime.now().toUtc().toIso8601String();
+    final progressKey = _progressKey(animeId, episode);
+    final previous = playbackProgress[progressKey];
+    final totalSeconds = ((previous?['watched_seconds'] as num?)?.toInt() ?? 0) + deltaSeconds;
+    final isEpisodeCompleted = completed || previous?['completed'] == true;
+    final progressRow = <String, dynamic>{
+      'user_id': id, 'anime_id': animeId, 'title': anime.title,
+      'episode_number': episode, 'position_ms': position.inMilliseconds,
+      'duration_ms': duration.inMilliseconds, 'watched_seconds': totalSeconds,
+      'completed': isEpisodeCompleted, 'updated_at': now,
+    };
+    await OxyyBackend.client.from('oxyy_playback_progress').upsert(progressRow, onConflict: 'user_id,anime_id,episode_number');
+    playbackProgress[progressKey] = progressRow;
+    final priorSession = await OxyyBackend.client.from('oxyy_playback_sessions').select('watched_seconds,completed').eq('user_id', id).eq('session_id', sessionId).maybeSingle();
+    final sessionSeconds = ((priorSession?['watched_seconds'] as num?)?.toInt() ?? 0) + deltaSeconds;
+    final sessionRow = <String, dynamic>{
+      'user_id': id, 'session_id': sessionId, 'anime_id': animeId,
+      'title': anime.title, 'episode_number': episode, 'watched_seconds': sessionSeconds,
+      'position_ms': position.inMilliseconds, 'duration_ms': duration.inMilliseconds,
+      'completed': completed || priorSession?['completed'] == true, 'updated_at': now,
+    };
+    await OxyyBackend.client.from('oxyy_playback_sessions').upsert(sessionRow, onConflict: 'user_id,session_id');
+
+    history.removeWhere((e) => e.sessionId == sessionId);
+    if (sessionSeconds >= 5) {
+      history = [WatchEntry(animeId: animeId, title: anime.title, genre: anime.genre, studio: anime.studio,
+        minutes: sessionSeconds ~/ 60, watchedSeconds: sessionSeconds, episode: episode, sessionId: sessionId, completed: completed || priorSession?['completed'] == true, watchedAt: DateTime.now()), ...history];
+    }
     notifyListeners();
   }
 
   Future<void> clearHistory() async {
     final id = currentUserId;
-    if (id != null) await OxyyBackend.client.from('oxyy_watch_history').delete().eq('user_id', id);
-    history = []; notifyListeners();
+    if (id != null) {
+      await OxyyBackend.client.from('oxyy_watch_history').delete().eq('user_id', id);
+      await OxyyBackend.client.from('oxyy_playback_sessions').delete().eq('user_id', id);
+      await OxyyBackend.client.from('oxyy_playback_progress').delete().eq('user_id', id);
+    }
+    history = []; playbackProgress.clear(); notifyListeners();
   }
   bool isPending(String title) => watchlist.any((e) => e.toLowerCase() == title.toLowerCase());
   Future<void> toggleWatchlist(String title, {String? animeId, String? posterUrl, String? animeUrl}) async {
@@ -321,7 +381,7 @@ class AppState extends ChangeNotifier {
   Future<void> logout() async {
     await OxyyBackend.client.auth.signOut();
     registered = false; username = nickname = email = ''; avatarUrl = bannerUrl = null;
-    history = []; watchlist = []; favorites = {}; friends = []; incomingRequests = [];
+    history = []; playbackProgress.clear(); watchlist = []; favorites = {}; friends = []; incomingRequests = [];
     notifyListeners();
   }
 
