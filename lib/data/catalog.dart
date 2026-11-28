@@ -33,7 +33,7 @@ const kBadges = [
 WatchStats computeStats(List<WatchEntry> history) {
   if (history.isEmpty) return WatchStats.empty;
 
-  var totalMinutes = 0;
+  var totalSeconds = 0;
   final genres = <String, int>{};
   final studios = <String, int>{};
   final perTitleMinutes = <String, int>{};
@@ -41,13 +41,14 @@ WatchStats computeStats(List<WatchEntry> history) {
   final unique = <String>{};
 
   for (final e in history) {
-    totalMinutes += e.minutes;
-    genres[e.genre] = (genres[e.genre] ?? 0) + e.minutes;
-    studios[e.studio] = (studios[e.studio] ?? 0) + e.minutes;
-    perTitleMinutes[e.title] = (perTitleMinutes[e.title] ?? 0) + e.minutes;
+    final seconds = e.watchedSeconds ?? (e.minutes * 60);
+    totalSeconds += seconds;
+    genres[e.genre] = (genres[e.genre] ?? 0) + seconds;
+    studios[e.studio] = (studios[e.studio] ?? 0) + seconds;
+    perTitleMinutes[e.title] = (perTitleMinutes[e.title] ?? 0) + seconds;
     unique.add(e.animeId);
     final key = '${e.watchedAt.year}-${e.watchedAt.month}-${e.watchedAt.day}';
-    days[key] = (days[key] ?? 0) + e.minutes;
+    days[key] = (days[key] ?? 0) + seconds;
   }
 
   List<MapEntry<String, int>> sorted(Map<String, int> m) {
@@ -60,7 +61,7 @@ WatchStats computeStats(List<WatchEntry> history) {
   final byDay = <int>[];
   for (var i = 6; i >= 0; i--) {
     final d = now.subtract(Duration(days: i));
-    byDay.add(days['${d.year}-${d.month}-${d.day}'] ?? 0);
+    byDay.add(((days['${d.year}-${d.month}-${d.day}'] ?? 0) / 60).floor());
   }
 
   // Racha actual: días consecutivos con actividad terminando hoy o ayer.
@@ -98,11 +99,11 @@ WatchStats computeStats(List<WatchEntry> history) {
       : days.entries.reduce((a, b) => a.value >= b.value ? a : b);
 
   return WatchStats(
-    totalMinutes: totalMinutes,
-    episodes: history.length,
+    totalMinutes: totalSeconds ~/ 60,
+    episodes: history.where((e) => e.completed).map((e) => '${e.animeId}::${e.episode}').toSet().length,
     uniqueTitles: unique.length,
-    byGenre: genreEntries,
-    byStudio: sorted(studios),
+    byGenre: genreEntries.map((e) => MapEntry(e.key, e.value ~/ 60)).toList(),
+    byStudio: sorted(studios).map((e) => MapEntry(e.key, e.value ~/ 60)).toList(),
     byDay: byDay,
     streak: streak,
     longestStreak: longest,
