@@ -40,11 +40,15 @@ Future<void> showSourcePicker(
   String? posterUrl,
   String? episodeLabel,
   String? searchQuery,
+  String? animeId,
+  int? episodeNumber,
   VoidCallback? onNextEpisode,
   String? nextEpisodeLabel,
   String? partyRoomId,
   bool partyHost = false,
-  Future<void> Function(Duration watchedDuration)? onCompleted,
+  Duration? resumeAt,
+  Duration initialWatched = Duration.zero,
+  Future<void> Function(String sessionId, Duration position, Duration duration, Duration watchedDelta, bool completed)? onProgress,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -57,11 +61,15 @@ Future<void> showSourcePicker(
       posterUrl: posterUrl,
       episodeLabel: episodeLabel,
       searchQuery: searchQuery,
+      animeId: animeId,
+      episodeNumber: episodeNumber,
       onNextEpisode: onNextEpisode,
       nextEpisodeLabel: nextEpisodeLabel,
       partyRoomId: partyRoomId,
       partyHost: partyHost,
-      onCompleted: onCompleted,
+      resumeAt: resumeAt,
+      initialWatched: initialWatched,
+      onProgress: onProgress,
     ),
   );
 }
@@ -73,11 +81,15 @@ class _SourcePickerSheet extends StatefulWidget {
     this.posterUrl,
     this.episodeLabel,
     this.searchQuery,
+    this.animeId,
+    this.episodeNumber,
     this.onNextEpisode,
     this.nextEpisodeLabel,
     this.partyRoomId,
     this.partyHost = false,
-    this.onCompleted,
+    this.resumeAt,
+    this.initialWatched = Duration.zero,
+    this.onProgress,
   });
 
   final String title;
@@ -85,11 +97,15 @@ class _SourcePickerSheet extends StatefulWidget {
   final String? posterUrl;
   final String? episodeLabel;
   final String? searchQuery;
+  final String? animeId;
+  final int? episodeNumber;
   final VoidCallback? onNextEpisode;
   final String? nextEpisodeLabel;
   final String? partyRoomId;
   final bool partyHost;
-  final Future<void> Function(Duration watchedDuration)? onCompleted;
+  final Duration? resumeAt;
+  final Duration initialWatched;
+  final Future<void> Function(String sessionId, Duration position, Duration duration, Duration watchedDelta, bool completed)? onProgress;
 
   @override
   State<_SourcePickerSheet> createState() => _SourcePickerSheetState();
@@ -199,6 +215,8 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
         builder: (_) => XuperPlayerScreen(
           args: PlayerArgs(
             title: widget.title,
+            animeId: widget.animeId,
+            episodeNumber: widget.episodeNumber,
             subtitle: widget.episodeLabel ?? episode.title,
             posterUrl: widget.posterUrl,
             variants: variants,
@@ -207,7 +225,9 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
             nextEpisodeLabel: widget.nextEpisodeLabel,
             partyRoomId: widget.partyRoomId,
             partyHost: widget.partyHost,
-            onCompleted: widget.onCompleted,
+            startAt: widget.resumeAt,
+            initialWatched: widget.initialWatched,
+            onProgress: widget.onProgress,
           ),
         ),
       ),
@@ -219,6 +239,8 @@ class _SourcePickerSheetState extends State<_SourcePickerSheet> {
       title: widget.title,
       variant: variant,
       posterUrl: widget.posterUrl,
+      animeId: widget.animeId,
+      episodeNumber: widget.episodeNumber,
     );
     ScaffoldMessenger.maybeOf(context)?.showSnackBar(
       SnackBar(
