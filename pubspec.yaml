@@ -14,6 +14,17 @@ dependencies:
   http: ^1.2.2
   html: ^0.15.4
 
+  # --- Motor de extracción / descargas ---
+  pointycastle: ^4.0.0
+  path_provider: ^2.1.5
+  path: ^1.9.0
+
+  # --- Xuper Custom Player ---
+  video_player: ^2.9.5
+  wakelock_plus: ^1.3.3
+  screen_brightness: ^2.1.7
+  volume_controller: ^3.4.4
+
 dev_dependencies:
   flutter_lints: ^4.0.0
 

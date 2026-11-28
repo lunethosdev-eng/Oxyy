@@ -1,0 +1,67 @@
+name: Build Oxyy APK
+
+on:
+  push:
+    branches:
+      - main
+      - feat/player-extraction-downloads
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: build-apk-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.24.5'
+          channel: stable
+          cache: true
+
+      # El repo puede no traer andamiaje Android; se genera aquí.
+      - name: Generar proyecto Android (si falta)
+        run: |
+          if [ ! -d android ]; then
+            flutter create . --platforms=android --project-name oxyy --org com.oxyy.app
+          fi
+          rm -rf test
+
+      - name: Configurar manifiesto (nombre, permisos, HTTP)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's/android:label="[^"]*"/android:label="Oxyy"/' $M
+          for P in INTERNET ACCESS_NETWORK_STATE WAKE_LOCK FOREGROUND_SERVICE FOREGROUND_SERVICE_DATA_SYNC; do
+            grep -q "android.permission.$P" $M || \
+              sed -i "s|<application|<uses-permission android:name=\"android.permission.$P\"/>\\n    <application|" $M
+          done
+          grep -q 'usesCleartextTraffic' $M || \
+            sed -i 's|<application|<application android:usesCleartextTraffic="true"|' $M
+          echo "--- Manifest final ---"
+          cat $M
+
+      - run: flutter pub get
+
+      - name: Analizar (falla el build si hay errores)
+        run: flutter analyze
+
+      # CATALOG_BASE (secret opcional): URL base del catálogo a scrapear.
+      # Si está vacío, la app corre en modo demo con streams públicos.
+      - name: Compilar APK
+        run: flutter build apk --release --dart-define=CATALOG_BASE=${{ secrets.CATALOG_BASE }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: oxyy-apk
+          path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error

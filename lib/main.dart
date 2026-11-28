@@ -12,6 +12,10 @@ import 'package:html/parser.dart' as html_parser;
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'engine/downloader.dart';
+import 'ui/downloads_screen.dart';
+import 'ui/source_picker.dart';
+
 // ════════════════════════════════════════════════════════════════════════════
 // 1. TEMA
 // ════════════════════════════════════════════════════════════════════════════
@@ -945,6 +949,7 @@ void main() {
   final state = AppState();
   runApp(OxyyApp(state: state));
   state.load();
+  unawaited(DownloadManager.instance.init());
 }
 
 class OxyyApp extends StatelessWidget {
@@ -1175,7 +1180,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                                     ),
                                     CupertinoSwitch(
                                       value: state.liquidEnabled,
-                                      activeTrackColor: OxyyColors.accent,
+                                      activeColor: OxyyColors.accent,
                                       onChanged: (v) {
                                         HapticFeedback.lightImpact();
                                         state.setLiquid(v);
@@ -1285,7 +1290,12 @@ class MainShell extends StatefulWidget {
 
 class _MainShellState extends State<MainShell> {
   int _i = 0;
-  static const _pages = <Widget>[HomeScreen(), SearchScreen(), ProfileScreen()];
+  static const _pages = <Widget>[
+    HomeScreen(),
+    SearchScreen(),
+    DownloadsScreen(),
+    ProfileScreen(),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -1324,6 +1334,8 @@ class _MainShellState extends State<MainShell> {
                 BottomNavigationBarItem(icon: Icon(CupertinoIcons.house_fill), label: 'Inicio'),
                 BottomNavigationBarItem(icon: Icon(CupertinoIcons.search), label: 'Buscar'),
                 BottomNavigationBarItem(
+                    icon: Icon(CupertinoIcons.arrow_down_to_line), label: 'Descargas'),
+                BottomNavigationBarItem(
                     icon: Icon(CupertinoIcons.person_crop_circle), label: 'Perfil'),
               ],
             ),
@@ -1344,7 +1356,12 @@ class AnimeCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ElasticPress(
-      onTap: () => runScraperFlow(context, anime),
+      onTap: () => showSourcePicker(
+        context,
+        title: anime.title,
+        pageUrl: anime.url,
+        posterUrl: anime.cover,
+      ),
       onLongPress: () => showConvexMenu(context, anime),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(20),
@@ -1762,7 +1779,7 @@ class ProfileScreen extends StatelessWidget {
                       Expanded(child: oxText('Liquid Class', size: 15)),
                       CupertinoSwitch(
                         value: s.liquidEnabled,
-                        activeTrackColor: OxyyColors.accent,
+                        activeColor: OxyyColors.accent,
                         onChanged: s.setLiquid,
                       ),
                     ],
