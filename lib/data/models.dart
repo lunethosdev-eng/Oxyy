@@ -99,6 +99,9 @@ class WatchEntry {
     required this.minutes,
     required this.watchedAt,
     this.episode = 1,
+    this.sessionId,
+    this.watchedSeconds,
+    this.completed = false,
   });
 
   final String animeId;
@@ -108,6 +111,9 @@ class WatchEntry {
   final int minutes;
   final DateTime watchedAt;
   final int episode;
+  final String? sessionId;
+  final int? watchedSeconds;
+  final bool completed;
 
   Map<String, dynamic> toJson() => {
         'animeId': animeId,
@@ -117,6 +123,9 @@ class WatchEntry {
         'minutes': minutes,
         'watchedAt': watchedAt.toIso8601String(),
         'episode': episode,
+        'sessionId': sessionId,
+        'watchedSeconds': watchedSeconds,
+        'completed': completed,
       };
 
   static WatchEntry fromJson(Map<String, dynamic> j) => WatchEntry(
@@ -128,6 +137,9 @@ class WatchEntry {
         watchedAt: DateTime.tryParse('${j['watchedAt']}') ??
             DateTime.fromMillisecondsSinceEpoch(0),
         episode: (j['episode'] as num?)?.toInt() ?? 1,
+        sessionId: j['sessionId']?.toString(),
+        watchedSeconds: (j['watchedSeconds'] as num?)?.toInt(),
+        completed: j['completed'] == true,
       );
 }
 
