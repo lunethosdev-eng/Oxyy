@@ -1,5 +1,5 @@
 import 'package:flutter/cupertino.dart';
-import 'package:flutter/material.dart' show Colors;
+import 'package:flutter/material.dart' show CircleAvatar, Colors, NetworkImage;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../engine/oxyy_backend.dart';
