@@ -5,6 +5,8 @@ import 'package:flutter/material.dart' show Colors;
 
 import '../data/catalog.dart';
 import '../data/models.dart';
+import '../engine/catalog_search.dart';
+import '../widgets/anime_card.dart';
 import '../state/app_state.dart';
 import '../state/shell_state.dart';
 import '../theme/oxyy_colors.dart';
@@ -25,11 +27,25 @@ class HomeScreen extends StatefulWidget {
 class _HomeScreenState extends State<HomeScreen> {
   final _scroll = ScrollController();
   double _lastOffset = 0;
+  final _catalog = CatalogSearchService();
+  List<Anime> _featured = [];
+  bool _featuredLoading = true;
+  String? _featuredError;
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    _loadFeatured();
+  }
+
+  Future<void> _loadFeatured() async {
+    try {
+      final items = await _catalog.popular(limit: 12);
+      if (mounted) setState(() { _featured = items; _featuredLoading = false; });
+    } catch (e) {
+      if (mounted) setState(() { _featuredError = e.toString().replaceFirst('Exception: ', ''); _featuredLoading = false; });
+    }
   }
 
   void _onScroll() {
@@ -43,6 +59,7 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void dispose() {
     _scroll.removeListener(_onScroll);
+    _catalog.close();
     _scroll.dispose();
     super.dispose();
   }
@@ -62,7 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: _Hero(
             app: app,
             collapsed: shell.collapsed,
-            onAvatar: () => shell.select(4),
+            onAvatar: () => shell.select(3),
           ),
         ),
 
@@ -80,60 +97,29 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
 
-        // No se muestran tendencias ni progresos precargados. La sección
-        // invita a consultar el catálogo configurado por el usuario.
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 22, 20, 0),
-            child: LiquidGlass(
-              borderRadius: BorderRadius.circular(22),
-              blur: 18,
-              opacity: 0.09,
-              padding: const EdgeInsets.all(18),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    children: [
-                      Icon(CupertinoIcons.square_grid_2x2,
-                          size: 16, color: OxyyColors.accentSoft),
-                      SizedBox(width: 8),
-                      Text('Descubre anime',
-                          style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                              color: OxyyColors.textPrimary)),
-                    ],
-                  ),
-                  const SizedBox(height: 7),
-                  Text(
-                    'Busca un título para consultar el catálogo real de anime.',
-                    style: const TextStyle(
-                        fontSize: 12, height: 1.45,
-                        color: OxyyColors.textSecondary),
-                  ),
-                  const SizedBox(height: 12),
-                  LiquidButton(
-                    onPressed: () => ShellScope.of(context).select(1),
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 16, vertical: 10),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(CupertinoIcons.search,
-                            size: 13, color: Colors.white),
-                        SizedBox(width: 7),
-                        Text('Buscar anime',
-                            style: TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w700,
-                                color: Colors.white)),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
+            padding: const EdgeInsets.fromLTRB(20, 26, 20, 10),
+            child: Row(children: [
+              const Expanded(child: Text('Populares ahora', style: TextStyle(color: OxyyColors.textPrimary, fontSize: 19, fontWeight: FontWeight.w800))),
+              CupertinoButton(padding: EdgeInsets.zero, onPressed: () => ShellScope.of(context).select(1), child: const Text('Ver todo', style: TextStyle(color: OxyyColors.accentSoft, fontSize: 12))),
+            ]),
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 245,
+            child: _featuredLoading
+                ? const Center(child: CupertinoActivityIndicator())
+                : _featured.isEmpty
+                    ? Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Text(_featuredError ?? 'No se pudo cargar el catálogo. Intenta de nuevo en Browse.', style: const TextStyle(color: OxyyColors.textSecondary, fontSize: 12)), CupertinoButton(padding: EdgeInsets.zero, onPressed: () { setState(() { _featuredLoading = true; _featuredError = null; }); _loadFeatured(); }, child: const Text('Reintentar', style: TextStyle(color: OxyyColors.accentSoft, fontSize: 12))) ]))
+                    : ListView.separated(
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _featured.length,
+                        separatorBuilder: (_, __) => const SizedBox(width: 12),
+                        itemBuilder: (_, i) => AnimeCard(anime: _featured[i], width: 132, onTap: () => widget.onOpenAnime(_featured[i])),
+                      ),
           ),
         ),
 
@@ -151,7 +137,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 for (final g in kGenres)
                   GlassChip(
                     label: g,
-                    onTap: () => ShellScope.of(context).select(1),
+                    onTap: () => ShellScope.of(context).select(2),
                   ),
               ],
             ),
@@ -183,8 +169,10 @@ class _Hero extends StatelessWidget {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          Image.asset(
-            app.bannerAsset,
+          app.bannerUrl != null && app.bannerUrl!.startsWith('http')
+              ? Image.network(app.bannerUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset(app.bannerAsset, fit: BoxFit.cover))
+              : Image.asset(
+            app.bannerUrl ?? app.bannerAsset,
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => const ColoredBox(
               color: OxyyColors.surfaceHigh,
@@ -196,8 +184,8 @@ class _Hero extends StatelessWidget {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Color(0xCC000000),
-                  Color(0x22000000),
+                  Color(0x99000000),
+                  Color(0x33000000),
                   Color(0xFF0A0A0C),
                 ],
                 stops: [0.0, 0.45, 1.0],
@@ -247,8 +235,9 @@ class _Hero extends StatelessWidget {
                                 ),
                               ),
                               child: ClipOval(
-                                child: Image.asset(app.avatarAsset,
-                                    fit: BoxFit.cover),
+                                child: app.avatarUrl != null && app.avatarUrl!.startsWith('http')
+                                    ? Image.network(app.avatarUrl!, fit: BoxFit.cover, errorBuilder: (_, __, ___) => Image.asset(app.avatarAsset, fit: BoxFit.cover))
+                                    : Image.asset(app.avatarUrl != null && app.avatarUrl!.isNotEmpty ? app.avatarUrl! : app.avatarAsset, fit: BoxFit.cover),
                               ),
                             ),
                           ),
@@ -259,8 +248,8 @@ class _Hero extends StatelessWidget {
                   const Spacer(),
                   LiquidGlass(
                     borderRadius: BorderRadius.circular(22),
-                    blur: 18,
-                    opacity: 0.10,
+                    blur: 10,
+                    opacity: 0.06,
                     padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
