@@ -12,6 +12,7 @@ import '../widgets/liquid_button.dart';
 import '../widgets/liquid_glass.dart';
 import 'match_screen.dart';
 import 'stats_screen.dart';
+import 'friends_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
@@ -147,6 +148,7 @@ class ProfileScreen extends StatelessWidget {
               const SizedBox(height: 16),
               if (s.syncing) const Padding(padding: EdgeInsets.only(bottom: 10), child: CupertinoActivityIndicator()),
               if (s.backendError != null) Padding(padding: const EdgeInsets.only(bottom: 10), child: Text(s.backendError!, style: const TextStyle(color: OxyyColors.danger, fontSize: 11))),
+              if (s.passwordRecoveryRequired) Padding(padding: const EdgeInsets.only(bottom: 14), child: LiquidButton(expand: true, onPressed: () => _changePassword(context, s), child: const Center(child: Text('Establecer nueva contraseña', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700))))),
 
               // Mini métricas
               Row(
@@ -188,6 +190,8 @@ class ProfileScreen extends StatelessWidget {
                   ),
                 ],
               ),
+              const SizedBox(height: 12),
+              LiquidButton(expand: true, color: OxyyColors.surfaceHigh, onPressed: () => Navigator.of(context).push(CupertinoPageRoute<void>(builder: (_) => const FriendsScreen())), child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [const Icon(CupertinoIcons.person_2_fill, color: OxyyColors.accentSoft, size: 16), const SizedBox(width: 8), Text('Amigos · ${s.friends.length}', style: const TextStyle(color: OxyyColors.textPrimary, fontWeight: FontWeight.w700))])),
               const SizedBox(height: 24),
 
               // Datos
@@ -320,6 +324,22 @@ class ProfileScreen extends StatelessWidget {
         ),
       ],
     );
+  }
+
+  Future<void> _changePassword(BuildContext context, AppState s) async {
+    final controller = TextEditingController();
+    await showCupertinoDialog<void>(context: context, builder: (dialogContext) => CupertinoAlertDialog(
+      title: const Text('Nueva contraseña'),
+      content: Padding(padding: const EdgeInsets.only(top: 12), child: CupertinoTextField(controller: controller, obscureText: true, placeholder: 'Mínimo 8 caracteres')),
+      actions: [
+        CupertinoDialogAction(onPressed: () => Navigator.pop(dialogContext), child: const Text('Cancelar')),
+        CupertinoDialogAction(onPressed: () async {
+          try { await s.updatePassword(controller.text); if (dialogContext.mounted) Navigator.pop(dialogContext); }
+          catch (e) { if (dialogContext.mounted) showCupertinoDialog<void>(context: dialogContext, builder: (errorContext) => CupertinoAlertDialog(content: Text(e.toString()), actions: [CupertinoDialogAction(onPressed: () => Navigator.pop(errorContext), child: const Text('OK'))])); }
+        }, child: const Text('Guardar')),
+      ],
+    ));
+    controller.dispose();
   }
 
   Future<void> _pickAvatar(BuildContext context, AppState s) {
