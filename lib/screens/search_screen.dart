@@ -5,9 +5,9 @@ import 'package:flutter/cupertino.dart';
 
 import '../data/catalog.dart';
 import '../data/models.dart';
+import '../engine/catalog_search.dart';
 import '../state/shell_state.dart';
 import '../theme/oxyy_colors.dart';
-import '../ui/scraper_flow.dart';
 import '../widgets/anime_card.dart';
 import '../widgets/oxyy_bits.dart';
 
@@ -22,6 +22,7 @@ class SearchScreen extends StatefulWidget {
 
 class _SearchScreenState extends State<SearchScreen> {
   final _ctrl = TextEditingController();
+  final _catalogSearch = CatalogSearchService();
   final _scroll = ScrollController();
   Timer? _debounce;
   String _query = '';
@@ -46,6 +47,7 @@ class _SearchScreenState extends State<SearchScreen> {
   void dispose() {
     _debounce?.cancel();
     _ctrl.dispose();
+    _catalogSearch.close();
     _scroll.dispose();
     super.dispose();
   }
@@ -68,7 +70,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final q = _query;
     setState(() => _loading = true);
     try {
-      final r = await XuperScraperEngine().search(q);
+      final r = await _catalogSearch.search(q);
       if (!mounted || q != _query) return;
       setState(() {
         _results = r;
