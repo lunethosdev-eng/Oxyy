@@ -13,15 +13,19 @@ import 'package:flutter/material.dart';
 
 import '../engine/downloader.dart';
 import '../engine/models.dart';
+import '../theme/oxyy_colors.dart';
+import '../widgets/liquid_button.dart';
+import '../widgets/liquid_glass.dart';
 import 'player_screen.dart';
 
-const Color _bg = Color(0xFF0A0A0C);
-const Color _surface = Color(0xFF141417);
-const Color _surfaceHigh = Color(0xFF1C1C21);
-const Color _accent = Color(0xFFF47521);
-const Color _textPrimary = Color(0xFFF5F5F7);
-const Color _textSecondary = Color(0xFF8E8E93);
-const Color _separator = Color(0xFF26262B);
+// Alias locales: mantienen el cuerpo de la pantalla intacto pero heredan la
+// paleta única de la app.
+const Color _bg = OxyyColors.bg;
+const Color _surfaceHigh = OxyyColors.surfaceHigh;
+const Color _accent = OxyyColors.accent;
+const Color _textPrimary = OxyyColors.textPrimary;
+const Color _textSecondary = OxyyColors.textSecondary;
+const Color _separator = OxyyColors.separator;
 
 class DownloadsScreen extends StatelessWidget {
   const DownloadsScreen({super.key});
@@ -98,20 +102,15 @@ class DownloadsScreen extends StatelessWidget {
             ),
           ),
           if (completed > 0)
-            GestureDetector(
-              onTap: manager.clearCompleted,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                decoration: BoxDecoration(
-                  color: _surface,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: _separator),
-                ),
-                child: const Text(
-                  'Limpiar',
-                  style: TextStyle(color: _textSecondary, fontSize: 12),
-                ),
+            LiquidButton(
+              onPressed: manager.clearCompleted,
+              color: OxyyColors.surfaceHigh,
+              radius: 20,
+              padding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              child: const Text(
+                'Limpiar',
+                style: TextStyle(color: _textSecondary, fontSize: 12),
               ),
             ),
         ],
@@ -126,16 +125,13 @@ class DownloadsScreen extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: <Widget>[
-            Container(
-              width: 74,
-              height: 74,
-              decoration: BoxDecoration(
-                color: _surface,
-                shape: BoxShape.circle,
-                border: Border.all(color: _separator),
-              ),
+            LiquidGlass(
+              borderRadius: BorderRadius.circular(999),
+              blur: 20,
+              opacity: 0.10,
+              padding: const EdgeInsets.all(22),
               child: const Icon(CupertinoIcons.arrow_down_to_line,
-                  color: _textSecondary, size: 30),
+                  color: OxyyColors.accentSoft, size: 30),
             ),
             const SizedBox(height: 18),
             const Text(
@@ -174,13 +170,11 @@ class _DownloadTile extends StatelessWidget {
     final isDone = task.status == DownloadStatus.completed;
     final isActive = task.status.isActive;
 
-    return Container(
+    return LiquidGlass(
+      borderRadius: BorderRadius.circular(20),
+      blur: 18,
+      opacity: 0.09,
       padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: _surface,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: _separator),
-      ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: <Widget>[
