@@ -1,0 +1,36 @@
+name: Compilar APK de Anime
+
+on:
+  push:
+    branches: [ "main" ] # Se activa cada vez que guardas cambios en la rama principal
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Descargar el codigo del repositorio
+      uses: actions/checkout@v4
+
+    - name: Configurar Java en el servidor
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'zulu'
+        java-version: '17'
+
+    - name: Configurar Flutter en el servidor
+      uses: subosito/flutter-action@v2
+      with:
+        channel: 'stable'
+
+    - name: Instalar dependencias de la app
+      run: flutter pub get
+
+    - name: Compilar el archivo APK para el telefono
+      run: flutter build apk --release
+
+    - name: Guardar el APK listo para descargar
+      uses: actions/upload-artifact@v4
+      with:
+        name: app-anime-release
+        path: build/app/outputs/flutter-apk/app-release.apk
