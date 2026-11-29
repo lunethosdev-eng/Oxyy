@@ -89,17 +89,14 @@ class AppState extends ChangeNotifier {
 
   void _startPresence() {
     if (_presenceChannel != null || currentUserId == null) return;
-    late final RealtimeChannel channel;
-    channel = OxyyBackend.client.channel('oxyy:online')
+    final channel = OxyyBackend.client.channel('oxyy:online')
       .onPresenceSync((_) {
         final ids = <String>{};
-        for (final entries in channel.presenceState().values) {
-          for (final item in entries) {
-            try {
-              final dynamic presence = item;
-              final payload = presence.payload;
-              if (payload is Map && payload['user_id'] != null) ids.add(payload['user_id'].toString());
-            } catch (_) {}
+        for (final clientState in channel.presenceState()) {
+          for (final presence in clientState.presences) {
+            final payload = presence.payload;
+            final userId = payload['user_id'];
+            if (userId != null) ids.add(userId.toString());
           }
         }
         onlineUserIds = ids;
