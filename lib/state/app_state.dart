@@ -89,29 +89,40 @@ class AppState extends ChangeNotifier {
 
   void _startPresence() {
     if (_presenceChannel != null || currentUserId == null) return;
-    final channel = OxyyBackend.client.channel('oxyy:online')
-      .onPresenceSync((_) {
-        final ids = <String>{};
-        for (final clientState in channel.presenceState()) {
-          for (final presence in clientState.presences) {
-            final payload = presence.payload;
-            final userId = payload['user_id'];
-            if (userId != null) ids.add(userId.toString());
+
+    // Create and store the channel BEFORE registering callbacks.
+    // The callbacks below capture this already-initialized local variable.
+    final channel = OxyyBackend.client.channel('oxyy:online');
+    _presenceChannel = channel;
+
+    channel.onPresenceSync((_) {
+      final ids = <String>{};
+
+      // supabase_flutter 2.10.x exposes presenceState as a list.
+      for (final clientState in channel.presenceState()) {
+        for (final presence in clientState.presences) {
+          final dynamic payload = presence.payload;
+          if (payload is Map && payload['user_id'] != null) {
+            ids.add(payload['user_id'].toString());
           }
         }
-        onlineUserIds = ids;
-        notifyListeners();
-      })
-      .subscribe((status, error) async {
-        if (status == RealtimeSubscribeStatus.subscribed) {
-          await channel.track({
-            'user_id': currentUserId,
-            'username': username.isNotEmpty ? username : (OxyyBackend.user?.userMetadata?['oxyy_username'] ?? OxyyBackend.user?.email?.split('@').first ?? 'usuario'),
-            'online_at': DateTime.now().toUtc().toIso8601String(),
-          });
-        }
-      });
-    _presenceChannel = channel;
+      }
+
+      onlineUserIds = ids;
+      notifyListeners();
+    }).subscribe((status, error) async {
+      if (status == RealtimeSubscribeStatus.subscribed) {
+        await channel.track({
+          'user_id': currentUserId,
+          'username': username.isNotEmpty
+              ? username
+              : (OxyyBackend.user?.userMetadata?['oxyy_username'] ??
+                  OxyyBackend.user?.email?.split('@').first ??
+                  'usuario'),
+          'online_at': DateTime.now().toUtc().toIso8601String(),
+        });
+      }
+    });
   }
 
   void _stopPresence() {
