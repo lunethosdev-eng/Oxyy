@@ -87,7 +87,7 @@ jobs:
           '''
 
           if 'Oxyy Supabase Auth' not in text:
-              match = re.search(r'(<activity\\b[^>]*android:name="[^"]*MainActivity"[^>]*>)', text)
+              match = re.search(r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>)', text)
               if not match:
                   raise SystemExit('No se encontró MainActivity en AndroidManifest.xml')
               text = text[:match.end()] + block + text[match.end():]
