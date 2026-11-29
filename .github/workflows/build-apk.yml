@@ -8,20 +8,24 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+    steps:
+      - name: Descargar repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: subosito/flutter-action@v2
+      - name: Configurar Flutter
+        uses: subosito/flutter-action@v2
         with:
           channel: stable
           cache: true
 
-      # Si Android no está incluido, generar el andamiaje Flutter; conservar el package ID.
+      # Genera el proyecto Android si el repositorio solo contiene Flutter.
       - name: Generar proyecto Android
         run: |
           if [ ! -d android ]; then
@@ -29,6 +33,7 @@ jobs:
           fi
           rm -rf test
 
+      # Prepara el keystore y configura signingConfigs en Gradle.
       - name: Preparar firma permanente del APK
         env:
           ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
@@ -37,27 +42,33 @@ jobs:
           ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -euo pipefail
+
           for name in ANDROID_KEYSTORE_BASE64 ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
             if [ -z "${!name:-}" ]; then
               echo "::error::Falta el secreto de GitHub: $name"
               exit 1
             fi
           done
+
+          mkdir -p android/app
           printf '%s' "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/oxyy-release.jks
+          test -s android/app/oxyy-release.jks
+
           python3 .github/scripts/configure_signing.py
 
-      - name: Configurar manifiesto (nombre, INTERNET, HTTP)
+      - name: Configurar manifiesto
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's/android:label="[^"]*"/android:label="Oxyy"/' $M
-          grep -q 'android.permission.INTERNET' $M || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' $M
-          grep -q 'usesCleartextTraffic' $M || sed -i 's|<application|<application android:usesCleartextTraffic="true"|' $M
+          sed -i 's/android:label="[^"]*"/android:label="Oxyy"/' "$M"
+          grep -q 'android.permission.INTERNET' "$M" || sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application|' "$M"
+          grep -q 'usesCleartextTraffic' "$M" || sed -i 's|<application|<application android:usesCleartextTraffic="true"|' "$M"
 
       - name: Configurar deep links de autenticación Supabase
         run: |
           python3 - <<'PYCODE'
           from pathlib import Path
           import re
+
           path = Path('android/app/src/main/AndroidManifest.xml')
           text = path.read_text()
           block = '''
@@ -74,29 +85,36 @@ jobs:
                       <data android:scheme="io.supabase.oxyy" android:host="reset-callback" />
                   </intent-filter>
           '''
+
           if 'Oxyy Supabase Auth' not in text:
-              match = re.search(r'(<activity\b[^>]*android:name="[^"]*MainActivity"[^>]*>)', text)
+              match = re.search(r'(<activity\\b[^>]*android:name="[^"]*MainActivity"[^>]*>)', text)
               if not match:
                   raise SystemExit('No se encontró MainActivity en AndroidManifest.xml')
               text = text[:match.end()] + block + text[match.end():]
               path.write_text(text)
           PYCODE
 
-      - run: flutter pub get
+      - name: Instalar dependencias
+        run: flutter pub get
 
       - name: Generar icono de Oxyy
         run: dart run flutter_launcher_icons
 
-      # Jikan proporciona el catálogo de metadatos. OXY_SOURCE_BASE (o el
-      # secreto legado CATALOG_BASE) configura aparte la fuente HTML de vídeo.
-      - name: Compilar APK
+      # IMPORTANTE: las cuatro variables ANDROID_* también deben estar
+      # disponibles en ESTE paso; Gradle las lee mediante System.getenv().
+      - name: Compilar APK firmado
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           flutter build apk --release \
             --dart-define=OXY_SOURCE_BASE=${{ secrets.OXY_SOURCE_BASE || secrets.CATALOG_BASE }} \
             --dart-define=SUPABASE_URL=${{ secrets.SUPABASE_URL || 'https://llkatqhbganntyhppchl.supabase.co' }} \
             --dart-define=SUPABASE_PUBLISHABLE_KEY=${{ secrets.SUPABASE_PUBLISHABLE_KEY || 'sb_publishable_Afmf4tdJtcBErimeAN6abg_ZtbGKInb' }}
 
-      - uses: actions/upload-artifact@v4
+      - name: Subir APK
+        uses: actions/upload-artifact@v4
         with:
           name: oxyy-apk
           path: build/app/outputs/flutter-apk/app-release.apk
