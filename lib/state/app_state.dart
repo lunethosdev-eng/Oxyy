@@ -89,16 +89,24 @@ class AppState extends ChangeNotifier {
 
   void _startPresence() {
     if (_presenceChannel != null || currentUserId == null) return;
-    final channel = OxyyBackend.client.channel('oxyy:online')
+
+    // Declare the channel before registering callbacks that capture it.
+    late final RealtimeChannel channel;
+    channel = OxyyBackend.client.channel('oxyy:online')
       .onPresenceSync((_) {
         final ids = <String>{};
+
+        // supabase_flutter 2.x returns a List<SinglePresenceState>,
+        // not a Map, from presenceState().
         for (final clientState in channel.presenceState()) {
           for (final presence in clientState.presences) {
-            final payload = presence.payload;
-            final userId = payload['user_id'];
-            if (userId != null) ids.add(userId.toString());
+            final dynamic payload = presence.payload;
+            if (payload is Map && payload['user_id'] != null) {
+              ids.add(payload['user_id'].toString());
+            }
           }
         }
+
         onlineUserIds = ids;
         notifyListeners();
       })
@@ -106,11 +114,16 @@ class AppState extends ChangeNotifier {
         if (status == RealtimeSubscribeStatus.subscribed) {
           await channel.track({
             'user_id': currentUserId,
-            'username': username.isNotEmpty ? username : (OxyyBackend.user?.userMetadata?['oxyy_username'] ?? OxyyBackend.user?.email?.split('@').first ?? 'usuario'),
+            'username': username.isNotEmpty
+                ? username
+                : (OxyyBackend.user?.userMetadata?['oxyy_username'] ??
+                    OxyyBackend.user?.email?.split('@').first ??
+                    'usuario'),
             'online_at': DateTime.now().toUtc().toIso8601String(),
           });
         }
       });
+
     _presenceChannel = channel;
   }
 
